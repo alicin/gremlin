@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// The look shared by the Gremlin window and the shelf: Gremlin's holographic paw on deep indigo, a vivid color
+// The look shared by the Gremlin popover and the shelf: Gremlin's holographic paw on deep indigo, a vivid color
 // per module, and bento-style tiles. The link picker and the call prompts keep their own glass look in Glass.swift.
 
 extension Color {
@@ -232,22 +232,6 @@ struct IconTile: View {
                     }
                     .shadow(color: tint.opacity(0.35), radius: 3, y: 1.5)
             }
-    }
-}
-
-/// The paw on an indigo tile, for Home and anywhere Gremlin itself is meant.
-struct PawTile: View {
-    var size: CGFloat = 24
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-            .fill(LinearGradient(colors: [Palette.indigoLift, Palette.indigoDeep], startPoint: .top, endPoint: .bottom))
-            .overlay {
-                Image(systemName: "pawprint.fill").font(.system(size: size * 0.52, weight: .bold)).foregroundStyle(Palette.holo)
-            }
-            .overlay { RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5) }
-            .frame(width: size, height: size)
-            .shadow(color: Palette.indigo.opacity(0.35), radius: 3, y: 1.5)
     }
 }
 

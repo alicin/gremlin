@@ -2,7 +2,7 @@ import SwiftUI
 
 private typealias Row = DevicesParts.Row
 
-// VPN in the window: Tailscale with its devices on the left, the WireGuard tunnels and any other VPN on the right.
+// The VPN page: Tailscale with its devices on the left, the WireGuard tunnels and any other VPN on the right.
 struct VPNScreen: View {
     @EnvironmentObject private var vpn: VPN
 

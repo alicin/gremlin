@@ -482,7 +482,7 @@ final class ShelfState: ObservableObject {
     }
 
     func openInGremlin(_ module: Module?) {
-        run(.openWindow(module), closing: true)
+        run(.showPage(module), closing: true)
     }
 
     func open(url: URL) {
@@ -919,7 +919,7 @@ private struct ShelfPageBar: View {
                 }
             }
             .buttonStyle(ShelfPill(kind: .soft, height: 30))
-            .help("Open \(module.title) in Gremlin's window")
+            .help("Open \(module.title)'s page under the paw")
             ShelfBarDivider()
             ShelfGearButton { s.openInGremlin(.settings) }
         }

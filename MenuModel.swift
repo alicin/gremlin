@@ -1,6 +1,6 @@
 import SwiftUI
 
-// What the window and the shelf show. AppDelegate fills it in from the features and carries out its actions.
+// What the popover and the shelf show. AppDelegate fills it in from the features and carries out its actions.
 @MainActor
 final class MenuModel: ObservableObject {
     enum Action: Equatable {
@@ -27,7 +27,7 @@ final class MenuModel: ObservableObject {
         case restartAll
         case setLogin(Bool)
         case setLanguage(String?)
-        case openWindow(Module?)
+        case showPage(Module?)
         case syncMeetings
         case signInToDrive(id: String, secret: String)
         case signInToDriveWithClipboard
@@ -144,7 +144,7 @@ final class MenuModel: ObservableObject {
     }
 }
 
-// The settings keys, shared by the window, the shelf and the features they switch.
+// The settings keys, shared by the popover, the shelf and the features they switch.
 enum AppSwitch {
     static let autoFixFocus = "autoFixFocus"
     static let notificationCenterWatchdog = "notificationCenterWatchdog"

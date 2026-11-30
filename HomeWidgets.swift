@@ -1,9 +1,9 @@
 import AppKit
 import SwiftUI
 
-// The live widgets on Home, plus the pieces Home shares with the Tools and Keep Awake screens. Each widget wears its
-// module's color: vivid for the ones you reach for, paper for the ones you glance at. Its header opens the module,
-// and its buttons act in place.
+// The live cards on Home, one per module, plus the pieces Home shares with the Tools and Keep Awake pages. Each card
+// wears its module's color: vivid for the ones you reach for, paper for the ones you glance at. Its buttons act in
+// place, and the arrow in its header opens the module's page.
 
 // MARK: - Shared
 
@@ -235,13 +235,12 @@ private struct RingShape: Shape {
 
 // MARK: - Tile
 
-private struct HomeVividKey: EnvironmentKey { static let defaultValue = false }
-
-private extension EnvironmentValues {
-    var homeVivid: Bool {
-        get { self[HomeVividKey.self] }
-        set { self[HomeVividKey.self] = newValue }
-    }
+private enum Tile {
+    static let padding: CGFloat = 11
+    static let header: CGFloat = 20
+    static let radius: CGFloat = 20
+    /// A row in a card's list. Three of them fill a one-row card.
+    static let line: CGFloat = 20
 }
 
 struct HomeTile<Trailing: View, Content: View>: View {
@@ -261,19 +260,18 @@ struct HomeTile<Trailing: View, Content: View>: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 6) {
             HomeTileHeader(module: module, title: title ?? module.title, vivid: vivid) { trailing }
             content.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(14)
+        .padding(Tile.padding)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(vivid ? Color.white : Color.primary)
-        .environment(\.homeVivid, vivid)
         .background {
             if vivid {
-                VividSurface(colors: module.fill, symbol: module.symbol)
+                VividSurface(colors: module.fill, symbol: module.symbol, radius: Tile.radius)
             } else {
-                PaperSurface(tint: module.tint)
+                PaperSurface(tint: module.tint, radius: Tile.radius)
             }
         }
     }
@@ -293,23 +291,13 @@ private struct HomeTileHeader<Trailing: View>: View {
     @EnvironmentObject private var navigator: Navigator
     @StateObject private var hovering = Box(false)
 
-    // A narrow widget drops its note first, then its icon, so the title stays readable.
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            row(icon: true, note: true)
-            row(icon: true, note: false)
-            row(icon: false, note: false)
-        }
-        .frame(height: 24)
-    }
-
-    private func row(icon: Bool, note: Bool) -> some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             Button { navigator.go(module) } label: {
-                HStack(spacing: 7) {
-                    if icon { symbol }
+                HStack(spacing: 6) {
+                    symbol
                     Text(title)
-                        .font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 12.5, weight: .semibold, design: .rounded))
                         .lineLimit(1)
                         .minimumScaleFactor(0.8)
                 }
@@ -317,15 +305,15 @@ private struct HomeTileHeader<Trailing: View>: View {
             }
             .buttonStyle(.plain)
             .layoutPriority(1)
-            Spacer(minLength: 4)
-            if note { trailing }
+            Spacer(minLength: 2)
+            trailing
             Button { navigator.go(module) } label: {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(.system(size: 9, weight: .bold))
                     .foregroundStyle(vivid ? AnyShapeStyle(Color.white) : AnyShapeStyle(.secondary))
-                    .frame(width: 22, height: 22)
-                    .background(Circle().fill(vivid ? Color.white.opacity(hovering.value ? 0.34 : 0.2)
-                                                    : Color.primary.opacity(hovering.value ? 0.12 : 0.06)))
+                    .frame(width: Tile.header, height: Tile.header)
+                    .background(Circle().fill(vivid ? Color.white.opacity(hovering.value ? 0.36 : 0.22)
+                                                    : Color.primary.opacity(hovering.value ? 0.14 : 0.07)))
                     .contentShape(Circle())
             }
             .buttonStyle(PressStyle())
@@ -333,16 +321,17 @@ private struct HomeTileHeader<Trailing: View>: View {
             .help("Open \(module.title)")
             .accessibilityLabel("Open \(module.title)")
         }
+        .frame(height: Tile.header)
     }
 
     @ViewBuilder private var symbol: some View {
         if vivid {
             Image(systemName: module.symbol)
-                .font(.system(size: 11.5, weight: .bold))
-                .frame(width: 24, height: 24)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.white.opacity(0.24)))
+                .font(.system(size: 10, weight: .bold))
+                .frame(width: Tile.header, height: Tile.header)
+                .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(.white.opacity(0.24)))
         } else {
-            IconTile(symbol: module.symbol, tint: module.tint, size: 24)
+            IconTile(symbol: module.symbol, tint: module.tint, size: Tile.header)
         }
     }
 }
@@ -352,13 +341,63 @@ private struct TileNote: View {
     var dot: Color?
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if let dot { Circle().fill(dot).frame(width: 6, height: 6) }
             Text(text).lineLimit(1)
         }
         .fixedSize()
-        .font(.system(size: 11.5, weight: .medium))
+        .font(.system(size: 11, weight: .medium))
         .foregroundStyle(.secondary)
+    }
+}
+
+/// A row in a card's list: what it is on the left, its control on the right.
+private struct TileRow<Lead: View, Trailing: View>: View {
+    let title: String
+    var dim = false
+    @ViewBuilder var lead: Lead
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 6) {
+            lead.frame(width: 12)
+            Text(title)
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(dim ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+            Spacer(minLength: 3)
+            trailing
+        }
+        .frame(height: Tile.line)
+    }
+}
+
+private struct StatusDot: View {
+    let color: Color
+    var glows = false
+
+    var body: some View {
+        Circle().fill(color).frame(width: 7, height: 7).shadow(color: glows ? color.opacity(0.6) : .clear, radius: 3)
+    }
+}
+
+/// The last row of a list that doesn't fit, which opens the module's page.
+private struct MoreRow: View {
+    let count: Int
+    let module: Module
+    @EnvironmentObject private var navigator: Navigator
+
+    var body: some View {
+        Button { navigator.go(module) } label: {
+            Text("\(count) more")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(module.ink)
+                .frame(maxWidth: .infinity, minHeight: Tile.line, alignment: .leading)
+                .padding(.leading, 18)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
     }
 }
 
@@ -371,20 +410,63 @@ private struct StateChip: View {
     var progress: Double?
 
     var body: some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if let progress {
-                ProgressRing(progress: progress, tint: ink, size: 12, line: 2)
+                ProgressRing(progress: progress, tint: ink, size: 11, line: 2)
             } else if spinning {
-                HomeSpinner(tint: ink, size: 12, line: 2)
+                HomeSpinner(tint: ink, size: 11, line: 2)
             } else if let symbol {
-                Image(systemName: symbol).font(.system(size: 10.5, weight: .bold))
+                Image(systemName: symbol).font(.system(size: 9.5, weight: .bold))
             }
-            Text(text).font(.system(size: 11.5, weight: .semibold)).lineLimit(1)
+            Text(text).font(.system(size: 10.5, weight: .semibold)).lineLimit(1)
         }
         .foregroundStyle(ink)
-        .padding(.horizontal, 9)
-        .frame(height: 24)
+        .padding(.horizontal, 8)
+        .frame(height: 20)
         .background(Capsule().fill(tint.opacity(0.15)))
+    }
+}
+
+private struct MiniChipStyle: ButtonStyle {
+    let tint: Color
+    let ink: Color
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 9)
+            .frame(height: 22)
+            .background(Capsule().fill(tint.opacity(configuration.isPressed ? 0.24 : 0.14)))
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .animation(Motion.snappy, value: configuration.isPressed)
+    }
+}
+
+/// A capsule across the card, for its one action.
+private struct TileButtonStyle: ButtonStyle {
+    var tint: Color
+    /// Set for a tinted fill with text in this color, instead of a filled one.
+    var ink: Color?
+    var white = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .lineLimit(1)
+            .foregroundStyle(white ? tint : ink ?? .white)
+            .frame(maxWidth: .infinity)
+            .frame(height: 24)
+            .background {
+                if white { Capsule().fill(.white) }
+                else if ink != nil { Capsule().fill(tint.opacity(0.16)) }
+                else { Capsule().fill(tint.gradient) }
+            }
+            .contentShape(Capsule())
+            .scaleEffect(configuration.isPressed ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.9 : 1)
+            .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -398,14 +480,12 @@ struct HomeRecordWidget: View {
             note
         } content: {
             VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 6)
                 headline
                 RecordWave(recording: model.recording != nil, hearing: model.recording?.hearing ?? false)
-                    .frame(height: 40)
-                    .padding(.top, 12)
-                Spacer(minLength: 12)
+                    .frame(height: 26)
+                    .padding(.top, 6)
+                Spacer(minLength: 6)
                 controls
-                Rectangle().fill(.white.opacity(0.22)).frame(height: 1).padding(.vertical, 12)
                 footer
             }
         }
@@ -417,34 +497,50 @@ struct HomeRecordWidget: View {
         if model.recording != nil {
             HStack(spacing: 2) {
                 LiveDot(color: .white, size: 6)
-                Text("Recording").font(.system(size: 11.5, weight: .semibold))
+                Text("Recording").font(.system(size: 11, weight: .semibold))
             }
         } else {
             let offers = model.switches[AppSwitch.offerToRecordCalls] ?? false
-            TileNote(text: offers ? "Offers when a call starts" : "Call offers are off", dot: .white.opacity(offers ? 0.85 : 0.4))
+            Button { model.perform(.setSwitch(AppSwitch.offerToRecordCalls, !offers)) } label: {
+                HStack(spacing: 5) {
+                    Circle().fill(.white.opacity(offers ? 0.95 : 0.4)).frame(width: 6, height: 6)
+                    Text(offers ? "Offers on calls" : "Call offers off").lineLimit(1)
+                }
+                .fixedSize()
+                .font(.system(size: 11, weight: .semibold))
+                .padding(.horizontal, 8)
+                .frame(height: Tile.header)
+                .background(Capsule().fill(.white.opacity(0.18)))
+                .contentShape(Capsule())
+            }
+            .buttonStyle(PressStyle())
+            .help(offers ? "Gremlin offers to record when a call starts. Click to turn that off." : "Click to have Gremlin offer to record when a call starts.")
+            .accessibilityLabel("Offer to record calls")
+            .accessibilityValue(offers ? "On" : "Off")
         }
     }
 
     @ViewBuilder private var headline: some View {
         if let recording = model.recording {
-            VStack(alignment: .leading, spacing: 0) {
+            VStack(alignment: .leading, spacing: -2) {
                 TimelineView(.periodic(from: recording.started, by: 1)) { _ in
                     Text(Meetings.elapsed(since: recording.started))
-                        .font(.system(size: 44, weight: .bold, design: .rounded))
+                        .font(.system(size: 34, weight: .bold, design: .rounded))
                         .monospacedDigit()
                 }
                 HStack(spacing: 0) {
                     RecordingScreenMenu(model: model, fallback: recording.audioOnly ? "Audio only" : "Screen and audio")
                     Text(recording.hearing ? " · hearing sound" : " · no sound yet").lineLimit(1)
                 }
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.85))
             }
             .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .leading)))
         } else {
             Text("Ready when\nthe call is")
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.system(size: 21, weight: .bold, design: .rounded))
                 .lineSpacing(-2)
+                .fixedSize(horizontal: false, vertical: true)
                 .transition(.opacity)
         }
     }
@@ -452,54 +548,60 @@ struct HomeRecordWidget: View {
     @ViewBuilder private var controls: some View {
         if model.recording != nil {
             Button { model.perform(.stopRecording) } label: {
-                HStack(spacing: 9) {
-                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Palette.coral).frame(width: 12, height: 12)
-                    Text("Stop recording").font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Palette.coral).frame(width: 11, height: 11)
+                    Text("Stop recording").font(.system(size: 13.5, weight: .semibold, design: .rounded))
                     Spacer(minLength: 4)
                     RecordKeys(keys: "⌃⌥⌘R", solid: true)
                 }
                 .foregroundStyle(Palette.coral)
-                .padding(.horizontal, 14)
+                .padding(.horizontal, 12)
                 .frame(maxWidth: .infinity)
-                .frame(height: 44)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
+                .frame(height: 38)
+                .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white))
                 .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
             }
             .buttonStyle(PressStyle())
             .help("Stop recording  ⌃⌥⌘R")
             .transition(.scale(scale: 0.94).combined(with: .opacity))
         } else if model.starting {
-            HStack(spacing: 10) {
-                HomeSpinner(tint: .white, size: 18, line: 2.5)
-                Text("Starting…").font(.system(size: 14.5, weight: .semibold, design: .rounded))
+            HStack(spacing: 9) {
+                HomeSpinner(tint: .white, size: 16, line: 2.5)
+                Text("Starting…").font(.system(size: 13.5, weight: .semibold, design: .rounded))
             }
             .frame(maxWidth: .infinity)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.2)))
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white.opacity(0.2)))
         } else {
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
                 RecordButton(title: "Screen", symbol: "record.circle.fill", keys: "⌃⌥⌘R", solid: true) {
                     model.perform(.record(audioOnly: false))
                 }
-                .help("Record the screen and audio")
+                .help("Record the screen under the pointer, all sound and your mic")
                 RecordButton(title: "Audio", symbol: "waveform", keys: "⌃⌥⌘A", solid: false) {
                     model.perform(.record(audioOnly: true))
                 }
-                .help("Record audio only")
+                .help("Record just the two sides of the call")
             }
         }
     }
 
     @ViewBuilder private var footer: some View {
         if let progress = model.notesProgress {
+            divider
             NotesProgressRow(progress: progress) { model.perform(.open(progress.folder)) }
-        } else {
+        } else if model.recording == nil {
+            divider
             Text("Screen takes the screen under the pointer, all sound and your mic. Audio keeps just the call.")
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
         }
+    }
+
+    private var divider: some View {
+        Rectangle().fill(.white.opacity(0.22)).frame(height: 1).padding(.vertical, 8)
     }
 }
 
@@ -512,17 +614,17 @@ private struct RecordButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .bold))
-                Text(title).font(.system(size: 14.5, weight: .semibold, design: .rounded)).lineLimit(1)
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 13, weight: .bold))
+                Text(title).font(.system(size: 13.5, weight: .semibold, design: .rounded)).lineLimit(1)
                 Spacer(minLength: 2)
                 RecordKeys(keys: keys, solid: solid)
             }
             .foregroundStyle(solid ? Palette.coral : .white)
-            .padding(.horizontal, 12)
+            .padding(.horizontal, 11)
             .frame(maxWidth: .infinity)
-            .frame(height: 44)
-            .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(solid ? Color.white : Color.white.opacity(0.2)))
+            .frame(height: 38)
+            .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(solid ? Color.white : Color.white.opacity(0.2)))
             .shadow(color: .black.opacity(solid ? 0.12 : 0), radius: 4, y: 2)
             .contentShape(Rectangle())
         }
@@ -545,14 +647,14 @@ private struct RecordKeys: View {
     }
 }
 
-/// Sound bars across the Record widget: a still wave while idle, live while a recording hears something.
+/// Sound bars across the Record card: a still wave while idle, live while a recording hears something.
 private struct RecordWave: View {
     let recording: Bool
     let hearing: Bool
 
     var body: some View {
         GeometryReader { g in
-            let count = max(12, Int(g.size.width / 10))
+            let count = max(12, Int(g.size.width / 9))
             if recording {
                 TimelineView(.animation(minimumInterval: 1 / 24, paused: !hearing)) { context in
                     bars(count: count, height: g.size.height, time: context.date.timeIntervalSinceReferenceDate)
@@ -586,7 +688,6 @@ private struct RecordWave: View {
 /// The transcript or compression that's under way, with its percentage when it has one.
 private struct NotesProgressRow: View {
     let progress: MeetingNotes.Progress
-    var onColor = true
     let open: () -> Void
 
     private var percent: Int? { Recordings.percent(in: progress.detail) }
@@ -603,22 +704,21 @@ private struct NotesProgressRow: View {
 
     var body: some View {
         Button(action: open) {
-            VStack(alignment: .leading, spacing: 6) {
+            VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 6) {
-                    Image(systemName: symbol).font(.system(size: 10.5, weight: .bold)).frame(width: 14)
-                    Text(progress.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    Image(systemName: symbol).font(.system(size: 10, weight: .bold)).frame(width: 14)
+                    Text(progress.title).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                     Spacer(minLength: 4)
                     if let percent {
-                        Text("\(percent)%").font(.system(size: 12, weight: .bold, design: .rounded)).monospacedDigit()
+                        Text("\(percent)%").font(.system(size: 11.5, weight: .bold, design: .rounded)).monospacedDigit()
                     } else {
-                        HomeSpinner(tint: onColor ? .white : Palette.coral, size: 13, line: 2)
+                        HomeSpinner(tint: .white, size: 12, line: 2)
                     }
                 }
                 if let percent {
-                    ProgressBar(progress: Double(percent) / 100, tint: onColor ? .white : Palette.coral,
-                                track: onColor ? .white.opacity(0.22) : Palette.coral.opacity(0.15), height: 4)
+                    ProgressBar(progress: Double(percent) / 100, tint: .white, track: .white.opacity(0.22), height: 4)
                 } else {
-                    Text(progress.detail).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(progress.detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
             .contentShape(Rectangle())
@@ -638,18 +738,16 @@ struct HomeAwakeWidget: View {
             VStack(spacing: 0) {
                 KeepAwakeDial(stop: model.awakeStop, value: KeepAwakeInfo.value(model.awakeStop), caption: KeepAwakeInfo.caption(model),
                               onColor: true) { model.perform(.keepAwake($0)) }
-                    .frame(maxWidth: 170, maxHeight: .infinity)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 8)
-                stops
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                stops.padding(.top, 5)
                 Text(footnote)
-                    .font(.system(size: 11.5, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.92))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
                     .minimumScaleFactor(0.9)
-                    .frame(maxWidth: .infinity, minHeight: 30)
-                    .padding(.top, 10)
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 6)
             }
         }
     }
@@ -660,15 +758,15 @@ struct HomeAwakeWidget: View {
     }
 
     private var stops: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 3), spacing: 6) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 5), count: 3), spacing: 5) {
             ForEach(MenuModel.awakeStops.indices, id: \.self) { index in
                 let on = index == model.awakeStop
                 Button { withAnimation(Motion.bouncy) { model.perform(.keepAwake(index)) } } label: {
                     Text(MenuModel.awakeStops[index])
-                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .bold, design: .rounded))
                         .foregroundStyle(on ? Color(hex: 0xD9660A) : .white)
                         .frame(maxWidth: .infinity)
-                        .frame(height: 26)
+                        .frame(height: 22)
                         .background(Capsule().fill(on ? Color.white : Color.white.opacity(0.2)))
                         .contentShape(Capsule())
                 }
@@ -684,7 +782,6 @@ struct HomeAwakeWidget: View {
 
 struct HomeDisplaysWidget: View {
     @EnvironmentObject private var displays: Displays
-    @StateObject private var width = Box<CGFloat>(193)
 
     private var fitting: [DisplayLayout] { displays.config.layouts.filter(displays.fits) }
 
@@ -699,39 +796,34 @@ struct HomeDisplaysWidget: View {
     var body: some View {
         HomeTile(.displays) {
             VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 6)
-                HStack(alignment: .center, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        HStack(spacing: 5) {
-                            if displays.applying != nil {
-                                HomeSpinner(tint: Ink.iris, size: 11, line: 1.5)
-                            } else if let tone = status.tone {
-                                Circle().fill(tone).frame(width: 6, height: 6)
-                            }
-                            Text(status.label).lineLimit(1)
-                        }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                        Text(status.name)
-                            .font(.system(size: width.value < 170 ? 15 : 17, weight: .bold, design: .rounded))
-                            .lineLimit(2)
-                            .minimumScaleFactor(0.8)
+                HStack(spacing: 4) {
+                    if displays.applying != nil {
+                        HomeSpinner(tint: Ink.iris, size: 10, line: 1.5)
+                    } else if let tone = status.tone {
+                        Circle().fill(tone).frame(width: 6, height: 6)
                     }
-                    Spacer(minLength: 0)
-                    DisplayMiniMap(screens: displays.live)
-                        .frame(width: min(74, max(48, (width.value - 10) * 0.42)), height: 46)
+                    Text(status.label).lineLimit(1)
                 }
-                Spacer(minLength: 8)
-                actions
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.secondary)
+                Text(status.name)
+                    .font(.system(size: 13.5, weight: .bold, design: .rounded))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                HStack(alignment: .bottom, spacing: 4) {
+                    actions.layoutPriority(1)
+                    Spacer(minLength: 0)
+                    DisplayMiniMap(screens: displays.live).frame(width: 36, height: 24)
+                }
             }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width.value = $0 }
         }
     }
 
     @ViewBuilder private var actions: some View {
         let others = fitting.filter { $0.id != displays.current?.id }
         if !others.isEmpty {
-            HStack(spacing: 6) {
+            HStack(spacing: 5) {
                 ForEach(others.prefix(2)) { layout in
                     Button { displays.apply(layout) } label: {
                         Text(layout.title).lineLimit(1)
@@ -749,28 +841,12 @@ struct HomeDisplaysWidget: View {
             .help("Remember how your displays are arranged now")
         } else {
             Text(displays.current?.automatic == true ? "Comes back on its own" : "A saved layout")
-                .font(.system(size: 11.5))
+                .font(.system(size: 11))
                 .foregroundStyle(.secondary)
                 .lineLimit(1)
                 .minimumScaleFactor(0.85)
+                .frame(height: 22)
         }
-    }
-}
-
-private struct MiniChipStyle: ButtonStyle {
-    let tint: Color
-    let ink: Color
-
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-            .foregroundStyle(ink)
-            .padding(.horizontal, 10)
-            .frame(height: 24)
-            .background(Capsule().fill(tint.opacity(configuration.isPressed ? 0.24 : 0.14)))
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
     }
 }
 
@@ -842,30 +918,20 @@ struct HomeDrivesWidget: View {
             }
         } content: {
             if all.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Spacer(minLength: 4)
+                VStack(alignment: .leading, spacing: 0) {
                     Text("Mount a server's folder in Finder, over SSH")
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 11.5, weight: .medium))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 4)
                     Button { navigator.go(.drives) } label: { Label("Add a drive", systemImage: "plus") }
                         .buttonStyle(MiniChipStyle(tint: Palette.lime, ink: Ink.lime))
                 }
             } else {
-                let shown = all.count > 3 ? Array(all.prefix(2)) : all
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(shown) { DriveRow(drive: $0) }
-                    Spacer(minLength: 0)
-                    if all.count > 3 {
-                        Button { navigator.go(.drives) } label: {
-                            Text("\(all.count - 2) more").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.lime)
-                        }
-                        .buttonStyle(PressStyle())
-                    } else if shown.count < 3 {
-                        Text("They mount in ~/Drives").font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(all.prefix(all.count > 3 ? 2 : 3)) { DriveRow(drive: $0) }
+                    if all.count > 3 { MoreRow(count: all.count - 2, module: .drives) }
                 }
-                .padding(.top, 10)
             }
         }
     }
@@ -880,35 +946,32 @@ private struct DriveRow: View {
         let mounted = status.phase == .mounted
         let busy = status.phase == .connecting || status.phase == .ejecting
         let trouble = status.problem != nil || status.offline
-        HStack(spacing: 7) {
+        TileRow(title: drive.title) {
             if busy {
                 HomeSpinner(tint: Ink.lime, size: 11, line: 1.75)
             } else {
-                let color = trouble ? Palette.warn : mounted ? Palette.good : Color.secondary.opacity(0.5)
-                Circle().fill(color).frame(width: 7, height: 7)
-                    .shadow(color: mounted || trouble ? color.opacity(0.6) : .clear, radius: 3)
+                StatusDot(color: trouble ? Palette.warn : mounted ? Palette.good : Color.secondary.opacity(0.5), glows: mounted || trouble)
             }
-            Text(drive.title).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.85)
-            Spacer(minLength: 4)
+        } trailing: {
             if mounted {
                 iconButton("folder.fill", help: "Open in Finder") { drives.reveal(drive) }
                 iconButton("eject.fill", help: "Eject") { drives.eject(drive) }
             } else if !busy {
                 Button(trouble ? "Retry" : "Mount") { drives.mount(drive, reveal: true) }
                     .buttonStyle(MiniChipStyle(tint: trouble ? Palette.warn : Palette.lime, ink: trouble ? Ink.amber : Ink.lime))
+                    .scaleEffect(0.9, anchor: .trailing)
                     .help(status.problem ?? "Mount \(drive.place) and open it in Finder")
             }
         }
-        .frame(height: 24)
         .help(status.problem ?? "")
     }
 
     private func iconButton(_ symbol: String, help: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 10.5, weight: .bold))
+                .font(.system(size: 9.5, weight: .bold))
                 .foregroundStyle(Ink.lime)
-                .frame(width: 24, height: 24)
+                .frame(width: Tile.line, height: Tile.line)
                 .background(Circle().fill(Palette.lime.opacity(0.14)))
                 .contentShape(Circle())
         }
@@ -928,13 +991,11 @@ struct HomeToolsWidget: View {
         HomeTile(.tools, vivid: true) {
             TileNote(text: "Shortcuts work anywhere")
         } content: {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible())], spacing: 8) {
+            HStack(spacing: 6) {
                 ForEach(ToolsCatalog.all) { tool in
                     button(tool)
                 }
             }
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(.top, 10)
         }
     }
 
@@ -947,142 +1008,24 @@ struct HomeToolsWidget: View {
                 if lit.value == tool.id { withAnimation(Motion.snappy) { lit.value = nil } }
             }
         } label: {
-            HStack(spacing: 7) {
+            VStack(alignment: .leading, spacing: 0) {
                 Image(systemName: on ? "checkmark" : tool.symbol)
                     .font(.system(size: 14, weight: .semibold))
-                    .frame(width: 18)
+                    .frame(height: 18)
                     .contentTransition(.symbolEffect(.replace))
-                Text(tool.title).font(.system(size: 12.5, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.85)
-                Spacer(minLength: 2)
-                Text(tool.keys).font(.system(size: 10.5, weight: .semibold, design: .rounded)).opacity(0.78).lineLimit(1).fixedSize()
+                Spacer(minLength: 0)
+                Text(tool.title).font(.system(size: 11.5, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
+                Text(tool.keys).font(.system(size: 9.5, weight: .semibold, design: .rounded)).opacity(0.78).lineLimit(1)
             }
             .foregroundStyle(on ? Palette.sky : .white)
-            .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity)
-            .frame(height: 40)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(on ? Color.white : Color.white.opacity(0.2)))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .help("\(tool.hint)  \(tool.keys)")
-    }
-}
-
-// MARK: - iPad
-
-struct HomeIPadWidget: View {
-    let ipad: MenuModel.IPad
-    @EnvironmentObject private var model: MenuModel
-
-    private var status: (color: Color, text: String) {
-        switch ipad.state {
-        case .nearby: (Palette.good, "Nearby")
-        case .connecting: (Palette.busy, "Connecting…")
-        case .disconnecting: (Palette.busy, "Disconnecting…")
-        case .connected: (Palette.busy, "A display now")
-        case .away: (Color.secondary.opacity(0.6),
-                     ipad.seen.map { "Seen \($0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))" } ?? "Not nearby")
-        }
-    }
-
-    var body: some View {
-        HomeTile(.ipad) {
-            ShortcutCap(keys: "⌃⌥⌘S").fixedSize()
-        } content: {
-            VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 6)
-                HStack(spacing: 10) {
-                    Image(systemName: ipad.state == .connected ? "ipad.landscape.badge.play" : "ipad.landscape")
-                        .font(.system(size: 26, weight: .medium))
-                        .foregroundStyle(LinearGradient(colors: Module.ipad.fill, startPoint: .top, endPoint: .bottom))
-                        .frame(width: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(ipad.name).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
-                        HStack(spacing: 5) {
-                            Circle().fill(status.color).frame(width: 6, height: 6)
-                            Text(status.text).lineLimit(1)
-                        }
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    }
-                }
-                Spacer(minLength: 8)
-                button
-            }
-        }
-    }
-
-    @ViewBuilder private var button: some View {
-        switch ipad.state {
-        case .nearby:
-            Button { model.perform(.toggleSidecar) } label: { Text("Connect").frame(maxWidth: .infinity) }
-                .buttonStyle(CapsuleButton(tint: Palette.teal))
-        case .connected:
-            Button { model.perform(.toggleSidecar) } label: { Text("Disconnect").frame(maxWidth: .infinity) }
-                .buttonStyle(CapsuleButton(tint: Palette.teal, soft: true))
-        case .connecting, .disconnecting:
-            HStack(spacing: 7) {
-                HomeSpinner(tint: Ink.teal, size: 13, line: 2)
-                Text(ipad.state == .connecting ? "Connecting" : "Disconnecting")
-            }
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(Ink.teal)
-            .frame(maxWidth: .infinity)
-            .frame(height: 30)
-            .background(Capsule().fill(Palette.teal.opacity(0.16)))
-        case .away:
-            Text("Not nearby")
-                .font(.system(size: 13, weight: .semibold, design: .rounded))
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity)
-                .frame(height: 30)
-                .background(Capsule().fill(Palette.well2))
-        }
-    }
-}
-
-// MARK: - Restart
-
-/// Takes the iPad's place when Sidecar isn't available on this Mac.
-struct HomeRestartWidget: View {
-    @EnvironmentObject private var model: MenuModel
-    @EnvironmentObject private var navigator: Navigator
-
-    var body: some View {
-        HomeTile(.restart) {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible())], spacing: 6) {
-                ForEach(0..<3, id: \.self) { index in
-                    let item = Restart.items[index]
-                    let done = model.restarted.contains(index)
-                    Button { model.perform(.restart(index)) } label: {
-                        tile(symbol: done ? "checkmark" : item.symbol, title: item.short, done: done)
-                    }
-                    .buttonStyle(PressStyle())
-                    .help("\(item.title): \(item.hint)")
-                }
-                Button { navigator.go(.restart) } label: { tile(symbol: "ellipsis", title: "More", done: false) }
-                    .buttonStyle(PressStyle())
-            }
-            .frame(maxHeight: .infinity, alignment: .bottom)
-            .padding(.top, 8)
-        }
-    }
-
-    private func tile(symbol: String, title: String, done: Bool) -> some View {
-        HStack(spacing: 6) {
-            Image(systemName: symbol)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(done ? Ink.mint : .secondary)
-                .frame(width: 16)
-                .contentTransition(.symbolEffect(.replace))
-            Text(title).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.8)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, 9)
-        .frame(maxWidth: .infinity)
-        .frame(height: 32)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(done ? Palette.mint.opacity(0.16) : Palette.well))
-        .contentShape(Rectangle())
     }
 }
 
@@ -1100,32 +1043,80 @@ struct HomeUniversalControlWidget: View {
         let watcher = model.watcher
         HomeTile(.universalControl) {
             VStack(alignment: .leading, spacing: 0) {
-                Spacer(minLength: 6)
-                HStack(spacing: 6) {
-                    Circle().fill(watcher.isOn ? watcher.tone.color : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
+                HStack(spacing: 5) {
+                    StatusDot(color: watcher.isOn ? watcher.tone.color : Color.secondary.opacity(0.5))
                     Text(watcher.isOn ? watcher.status : "Watcher is off")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .lineLimit(1)
                         .minimumScaleFactor(0.85)
-                    Spacer(minLength: 4)
+                    Spacer(minLength: 3)
                     ToggleSwitch(isOn: watcher.isOn, tint: Palette.grape, small: true, label: "Universal Control Watcher") {
                         model.perform(.setSwitch(AppSwitch.universalControlWatcher, !watcher.isOn))
                     }
                 }
+                .frame(height: Tile.line)
+                .help(watcher.isOn ? watcher.detail : "Turn the watcher on to reset Universal Control by itself when a device gives up")
                 if !watcher.lastReset.isEmpty {
                     Text(watcher.lastReset)
-                        .font(.system(size: 11.5))
+                        .font(.system(size: 10.5))
                         .foregroundStyle(.secondary)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.top, 4)
+                        .lineLimit(1)
+                        .help(watcher.lastReset)
                 }
-                Spacer(minLength: 8)
+                Spacer(minLength: 4)
                 Button(paired ? "Reset here" : "Reset now") { model.perform(.resetUniversalControl(.local)) }
-                    .buttonStyle(CapsuleButton(tint: Palette.grape, soft: true))
+                    .buttonStyle(TileButtonStyle(tint: Palette.grape, ink: Ink.grape))
                     .help(paired ? "Resets Universal Control on this Mac. Its page can reset the other Mac too." : "Turns Universal Control off and on")
             }
         }
+    }
+}
+
+// MARK: - VPN
+
+struct HomeVPNWidget: View {
+    @EnvironmentObject private var vpn: VPN
+
+    var body: some View {
+        let on = vpn.others.filter { $0.state == .on }.count + (vpn.tailscaleOn ? 1 : 0)
+        let all = vpn.tunnels
+        HomeTile(.vpn) {
+            if !all.isEmpty { TileNote(text: on == 0 ? "All off" : "\(on) on", dot: on == 0 ? nil : Palette.good) }
+        } content: {
+            if all.isEmpty {
+                Text("Tailscale and WireGuard tunnels show up here once they're set up")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else {
+                VStack(alignment: .leading, spacing: 1) {
+                    ForEach(all.prefix(all.count > 3 ? 2 : 3)) { HomeTunnelRow(tunnel: $0) }
+                    if all.count > 3 { MoreRow(count: all.count - 2, module: .vpn) }
+                }
+            }
+        }
+    }
+}
+
+private struct HomeTunnelRow: View {
+    let tunnel: VPNTunnel
+    @EnvironmentObject private var vpn: VPN
+
+    var body: some View {
+        let tailscale = tunnel.app == .tailscale
+        let on = tailscale ? vpn.tailscaleOn : tunnel.state == .on
+        let busy = tailscale ? vpn.tailscaleBusy : tunnel.busy
+        TileRow(title: tunnel.name) {
+            if busy {
+                HomeSpinner(tint: Ink.ocean, size: 11, line: 1.75)
+            } else {
+                StatusDot(color: on ? Palette.good : Color.secondary.opacity(0.5), glows: on)
+            }
+        } trailing: {
+            ToggleSwitch(isOn: on, tint: Palette.ocean, small: true, label: tunnel.name) { vpn.toggle(tunnel) }
+                .disabled(busy)
+        }
+        .help(tailscale ? "Tailscale" : tunnel.text)
     }
 }
 
@@ -1149,9 +1140,9 @@ struct HomeMeetingsWidget: View {
         HomeTile(.meetings) {
             Button { model.perform(.showRecordings) } label: {
                 Image(systemName: "folder")
-                    .font(.system(size: 11, weight: .semibold))
+                    .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
+                    .frame(width: Tile.header, height: Tile.header)
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
@@ -1159,21 +1150,17 @@ struct HomeMeetingsWidget: View {
             .accessibilityLabel("Show the recordings in Finder")
         } content: {
             if shown.isEmpty {
-                VStack(alignment: .leading, spacing: 4) {
-                    Spacer(minLength: 4)
-                    Text("No meetings yet").font(.system(size: 15, weight: .bold, design: .rounded))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("No meetings yet").font(.system(size: 13.5, weight: .bold, design: .rounded))
                     Text("Record a call and its transcript and summary land here.")
-                        .font(.system(size: 12))
+                        .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
                 }
             } else {
-                VStack(spacing: 0) {
+                VStack(spacing: 4) {
                     ForEach(shown) { item in
-                        Spacer(minLength: 6)
                         MeetingRow(item: item, progress: model.notesProgress?.folder.path == item.folder.path ? model.notesProgress : nil)
                     }
-                    Spacer(minLength: 0)
                 }
             }
         }
@@ -1187,15 +1174,16 @@ private struct MeetingRow: View {
 
     var body: some View {
         Button { navigator.go(.meetings) } label: {
-            HStack(spacing: 10) {
-                IconTile(symbol: item.audioOnly ? "waveform" : "video.fill", tint: Palette.coral, size: 32)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(item.title).font(.system(size: 13.5, weight: .semibold)).lineLimit(1)
-                    Text(meta).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
+            HStack(spacing: 8) {
+                IconTile(symbol: item.audioOnly ? "waveform" : "video.fill", tint: Palette.coral, size: 26)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                    Text(meta).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: 6)
                 chip.fixedSize().layoutPriority(1)
             }
+            .frame(height: 29)
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -1242,26 +1230,39 @@ struct HomeLinksWidget: View {
     @EnvironmentObject private var links: Links
     @EnvironmentObject private var navigator: Navigator
 
-    private var today: [LinkEvent] { links.recent.filter { Calendar.current.isDateInToday($0.date) } }
-
     var body: some View {
         HomeTile(.links, vivid: true) {
-            if links.isDefault { switcher } else { TileNote(text: "Not the default browser") }
-        } content: {
             if links.isDefault { counts } else { setup }
+        }
+    }
+
+    private var counts: some View {
+        let today = links.recent.filter { Calendar.current.isDateInToday($0.date) }.count
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text("\(today)")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .contentTransition(.numericText())
+                Text(today == 1 ? "link today" : "links today")
+                    .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                    .lineLimit(1)
+            }
+            .padding(.top, -5)
+            Spacer(minLength: 0)
+            switcher
         }
     }
 
     /// The default target in one click.
     private var switcher: some View {
         let targets = links.shownTargets.filter { links.icon(of: $0) != nil }.prefix(4)
-        return HStack(spacing: 3) {
-            Text("Opens in").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary).padding(.trailing, 3)
+        return HStack(spacing: 2) {
+            Text("Opens in").font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary).lineLimit(1).padding(.trailing, 2)
             ForEach(Array(targets)) { target in
                 let current = target == links.primary
                 Button { links.config.primary = target } label: {
                     if let icon = links.icon(of: target) {
-                        Image(nsImage: icon).resizable().interpolation(.high).frame(width: 20, height: 20)
+                        Image(nsImage: icon).resizable().interpolation(.high).frame(width: 18, height: 18)
                             .padding(2)
                             .background(Circle().fill(.white.opacity(current ? 0.95 : 0)))
                             .opacity(current ? 1 : 0.85)
@@ -1274,144 +1275,301 @@ struct HomeLinksWidget: View {
         }
     }
 
-    private var counts: some View {
-        let events = today
-        let cleaned = events.filter { $0.received != $0.opened }.count
-        let groups = Self.targets(events)
-        let top = Double(groups.first?.count ?? 1)
-        return HStack(alignment: .bottom, spacing: 16) {
-            VStack(alignment: .leading, spacing: 0) {
-                Text("\(events.count)")
-                    .font(.system(size: 46, weight: .heavy, design: .rounded))
-                    .contentTransition(.numericText())
-                    .padding(.bottom, -4)
-                Text(events.count == 1 ? "link today" : "links today").font(.system(size: 13, weight: .semibold, design: .rounded))
-                Text(cleaned == 0 ? "Opening in \(links.title(of: links.primary))" : "\(cleaned) cleaned up")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            .layoutPriority(1)
-            if groups.isEmpty {
-                Text("Each link shows up here with where it went.")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.bottom, 4)
-            } else {
-                VStack(spacing: 7) {
-                    ForEach(groups.prefix(3), id: \.name) { group in
-                        HStack(spacing: 7) {
-                            Text(Self.short(group.name)).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                                .frame(maxWidth: 130, alignment: .leading)
-                                .layoutPriority(1)
-                            ProgressBar(progress: Double(group.count) / top, tint: .white, track: .white.opacity(0.18), height: 7)
-                            Text("\(group.count)").font(.system(size: 11, weight: .bold, design: .rounded)).monospacedDigit()
-                                .frame(width: 20, alignment: .trailing)
-                        }
-                    }
-                }
-                .padding(.bottom, 4)
-            }
-        }
-        .frame(maxHeight: .infinity, alignment: .bottom)
-    }
-
-    private struct TargetCount {
-        let name: String
-        let count: Int
-    }
-
-    private static func targets(_ events: [LinkEvent]) -> [TargetCount] {
-        var counts: [String: Int] = [:]
-        for event in events { counts[event.target, default: 0] += 1 }
-        let list = counts.map { TargetCount(name: $0.key, count: $0.value) }
-        return list.sorted { a, b in a.count == b.count ? a.name < b.name : a.count > b.count }
-    }
-
-    /// "Google Chrome · Work" as "Chrome · Work", so profiles fit beside their bars.
-    private static func short(_ name: String) -> String {
-        for vendor in ["Google ", "Microsoft ", "Mozilla "] where name.hasPrefix(vendor) { return String(name.dropFirst(vendor.count)) }
-        return name
-    }
-
     private var setup: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Spacer(minLength: 4)
-            Text("Every link in the right browser")
-                .font(.system(size: 19, weight: .bold, design: .rounded))
-                .lineLimit(1)
-                .minimumScaleFactor(0.65)
-            Text("Make Gremlin your default browser and it sends each link to the right browser, profile or app.")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(.white.opacity(0.88))
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Every link in the right browser, profile or app")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 8)
+            Spacer(minLength: 4)
             Button("Set up Links") { navigator.go(.links) }
-                .buttonStyle(CapsuleButton(tint: Color(hex: 0xD6336F), white: true))
+                .buttonStyle(TileButtonStyle(tint: Color(hex: 0xD6336F), white: true))
         }
     }
 }
 
-// MARK: - VPN
+// MARK: - Cables
 
-struct HomeVPNWidget: View {
-    @EnvironmentObject private var vpn: VPN
+struct HomeCablesWidget: View {
+    @EnvironmentObject private var cables: Cables
     @EnvironmentObject private var navigator: Navigator
 
+    private var watts: String? {
+        guard let port = cables.chargingPort else { return nil }
+        return cables.charging.inputMilliwatts.map(Units.watts) ?? port.contract?.winning.map { Units.watts($0.milliwatts) }
+    }
+
     var body: some View {
-        let on = vpn.others.filter { $0.state == .on }.count + (vpn.tailscaleOn ? 1 : 0)
-        HomeTile(.vpn) {
-            if !vpn.tunnels.isEmpty { TileNote(text: on == 0 ? "All off" : "\(on) on", dot: on == 0 ? nil : Palette.good) }
+        let stories = CablesScreen.stories(cables)
+        let plugged = stories.filter { $0.connected && $0.charges } + stories.filter { $0.connected && !$0.charges }
+        HomeTile(.cables) {
+            if let watts {
+                HStack(spacing: 2) {
+                    Image(systemName: "bolt.fill").font(.system(size: 9, weight: .bold))
+                    Text(watts).font(.system(size: 11, weight: .bold, design: .rounded)).contentTransition(.numericText())
+                }
+                .foregroundStyle(Ink.emerald)
+                .fixedSize()
+                .help("Charging at \(watts)")
+            }
         } content: {
-            if vpn.tunnels.isEmpty {
-                VStack(alignment: .leading, spacing: 8) {
-                    Spacer(minLength: 4)
-                    Text("Tailscale and WireGuard tunnels show up here once they're set up")
-                        .font(.system(size: 12.5, weight: .medium))
+            if plugged.isEmpty {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Nothing plugged in").font(.system(size: 13.5, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.85)
+                    Text(stories.isEmpty ? "No ports to read on this Mac" : "Plug something in to see what its cable can do")
+                        .font(.system(size: 11))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             } else {
-                let shown = Array(vpn.tunnels.prefix(3))
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(shown) { HomeTunnelRow(tunnel: $0) }
-                    Spacer(minLength: 0)
-                    if vpn.tunnels.count > 3 {
-                        Button { navigator.go(.vpn) } label: {
-                            Text("\(vpn.tunnels.count - 3) more").font(.system(size: 12, weight: .semibold)).foregroundStyle(Ink.ocean)
-                        }
-                        .buttonStyle(PressStyle())
+                let roomy = plugged.count <= 2
+                VStack(alignment: .leading, spacing: roomy ? 4 : 1) {
+                    ForEach(plugged.prefix(3), id: \.port.id) { row($0, roomy: roomy) }
+                }
+            }
+        }
+    }
+
+    private func row(_ story: PortStory, roomy: Bool) -> some View {
+        let held = story.insights.first { $0.tone == .warn }
+        return Button {
+            cables.selected = story.port.id
+            navigator.go(.cables)
+        } label: {
+            HStack(spacing: 7) {
+                Image(systemName: story.symbol)
+                    .font(.system(size: roomy ? 11 : 10.5, weight: .semibold))
+                    .foregroundStyle(Ink.emerald)
+                    .frame(width: roomy ? 24 : 12, height: roomy ? 24 : 12)
+                    .background { if roomy { RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Palette.emerald.opacity(0.14)) } }
+                VStack(alignment: .leading, spacing: 0) {
+                    Text(story.name).font(.system(size: 12, weight: .semibold, design: .rounded)).lineLimit(1)
+                    if roomy {
+                        Text(story.lines.first ?? story.role).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                .padding(.top, 10)
+                Spacer(minLength: 2)
+                if held != nil {
+                    Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10.5)).foregroundStyle(Palette.warn)
+                }
             }
+            .frame(height: roomy ? 29 : Tile.line)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help(held?.title ?? "Everything about \(story.name)")
+    }
+}
+
+// MARK: - iPad
+
+struct HomeIPadWidget: View {
+    let ipad: MenuModel.IPad
+    @EnvironmentObject private var model: MenuModel
+
+    private var status: (color: Color, text: String) {
+        switch ipad.state {
+        case .nearby: (Palette.good, "Nearby")
+        case .connecting: (Palette.busy, "Connecting…")
+        case .disconnecting: (Palette.busy, "Disconnecting…")
+        case .connected: (Palette.busy, "A display now")
+        case .away: (Color.secondary.opacity(0.6),
+                     ipad.seen.map { "Seen \($0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))" } ?? "Not nearby")
+        }
+    }
+
+    var body: some View {
+        HomeTile(.ipad) {
+            ShortcutCap(keys: "⌃⌥⌘S").fixedSize()
+        } content: {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: ipad.state == .connected ? "ipad.landscape.badge.play" : "ipad.landscape")
+                        .font(.system(size: 20, weight: .medium))
+                        .foregroundStyle(LinearGradient(colors: Module.ipad.fill, startPoint: .top, endPoint: .bottom))
+                        .frame(width: 28)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(ipad.name).font(.system(size: 13.5, weight: .bold, design: .rounded)).lineLimit(1)
+                        HStack(spacing: 4) {
+                            Circle().fill(status.color).frame(width: 6, height: 6)
+                            Text(status.text).lineLimit(1)
+                        }
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 4)
+                button
+            }
+        }
+    }
+
+    @ViewBuilder private var button: some View {
+        switch ipad.state {
+        case .nearby:
+            Button("Connect") { model.perform(.toggleSidecar) }.buttonStyle(TileButtonStyle(tint: Palette.teal))
+        case .connected:
+            Button("Disconnect") { model.perform(.toggleSidecar) }.buttonStyle(TileButtonStyle(tint: Palette.teal, ink: Ink.teal))
+        case .connecting, .disconnecting:
+            HStack(spacing: 6) {
+                HomeSpinner(tint: Ink.teal, size: 12, line: 2)
+                Text(ipad.state == .connecting ? "Connecting" : "Disconnecting")
+            }
+            .font(.system(size: 12, weight: .semibold, design: .rounded))
+            .foregroundStyle(Ink.teal)
+            .frame(maxWidth: .infinity)
+            .frame(height: 24)
+            .background(Capsule().fill(Palette.teal.opacity(0.16)))
+        case .away:
+            Text("Not nearby")
+                .font(.system(size: 12, weight: .semibold, design: .rounded))
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
+                .frame(height: 24)
+                .background(Capsule().fill(Palette.well2))
         }
     }
 }
 
-private struct HomeTunnelRow: View {
-    let tunnel: VPNTunnel
-    @EnvironmentObject private var vpn: VPN
+// MARK: - Scrolling
+
+struct HomeScrollingWidget: View {
+    @EnvironmentObject private var scrolling: ScrollDirection
+    @EnvironmentObject private var model: MenuModel
+
+    /// The ones in use first.
+    private var devices: [ScrollDevice] {
+        scrolling.devices.filter { scrolling.connected.contains($0.key) } + scrolling.devices.filter { !scrolling.connected.contains($0.key) }
+    }
 
     var body: some View {
-        let tailscale = tunnel.app == .tailscale
-        let on = tailscale ? vpn.tailscaleOn : tunnel.state == .on
-        let busy = tailscale ? vpn.tailscaleBusy : tunnel.busy
-        HStack(spacing: 7) {
-            if busy {
-                HomeSpinner(tint: Ink.ocean, size: 11, line: 1.75)
+        let list = devices
+        let room = scrolling.needsAccess ? 2 : 3
+        HomeTile(.scrolling) {
+            if !list.isEmpty { TileNote(text: "Natural") }
+        } content: {
+            if list.isEmpty {
+                Text("Plug in a mouse or trackpad to give it its own scroll direction")
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             } else {
-                Circle().fill(on ? Palette.good : Color.secondary.opacity(0.5)).frame(width: 7, height: 7)
-                    .shadow(color: on ? Palette.good.opacity(0.6) : .clear, radius: 3)
+                VStack(alignment: .leading, spacing: 1) {
+                    if scrolling.needsAccess { access }
+                    ForEach(list.prefix(list.count > room ? room - 1 : room)) { row($0) }
+                    if list.count > room { MoreRow(count: list.count - room + 1, module: .scrolling) }
+                }
             }
-            Text(tunnel.name).font(.system(size: 13, weight: .semibold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.85)
-            Spacer(minLength: 4)
-            ToggleSwitch(isOn: on, tint: Palette.ocean, small: true, label: tunnel.name) { vpn.toggle(tunnel) }
-                .disabled(busy)
         }
-        .frame(height: 24)
-        .help(tailscale ? "Tailscale" : tunnel.text)
+    }
+
+    private func row(_ device: ScrollDevice) -> some View {
+        let natural = scrolling.isNatural(device)
+        let connected = scrolling.connected.contains(device.key)
+        return TileRow(title: device.title, dim: !connected) {
+            Image(systemName: device.symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(connected ? AnyShapeStyle(Ink.tangerine) : AnyShapeStyle(.tertiary))
+        } trailing: {
+            ToggleSwitch(isOn: natural, tint: Palette.tangerine, small: true, label: "Natural scrolling on \(device.title)") {
+                scrolling.setNatural(!natural, for: device)
+            }
+        }
+        .help(natural ? "\(device.title): the content follows your fingers" : "\(device.title): rolling down moves down the page")
+    }
+
+    private var access: some View {
+        TileRow(title: "Needs Accessibility") {
+            Image(systemName: "exclamationmark.triangle.fill").font(.system(size: 10)).foregroundStyle(Palette.warn)
+        } trailing: {
+            Button("Allow") { model.perform(.open(ToolsCatalog.accessibilitySettings)) }
+                .buttonStyle(MiniChipStyle(tint: Palette.warn, ink: Ink.amber))
+                .scaleEffect(0.9, anchor: .trailing)
+        }
+        .help("Flipping a device's scrolling needs Accessibility permission")
+    }
+}
+
+// MARK: - Restart
+
+struct HomeRestartWidget: View {
+    @EnvironmentObject private var model: MenuModel
+
+    var body: some View {
+        HomeTile(.restart) {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(0..<3, id: \.self) { row($0) }
+            }
+        }
+    }
+
+    private func row(_ index: Int) -> some View {
+        let item = Restart.items[index]
+        let done = model.restarted.contains(index)
+        return Button { model.perform(.restart(index)) } label: {
+            TileRow(title: item.title) {
+                Image(systemName: item.symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+            } trailing: {
+                Image(systemName: done ? "checkmark" : "arrow.clockwise")
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(done ? AnyShapeStyle(Ink.mint) : AnyShapeStyle(.secondary))
+                    .frame(width: Tile.line, height: Tile.line)
+                    .background(Circle().fill(done ? Palette.mint.opacity(0.18) : Palette.well2))
+                    .contentTransition(.symbolEffect(.replace))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .help("\(item.title): \(item.hint)")
+        .accessibilityLabel("Restart \(item.title)")
+        .accessibilityValue(done ? "Restarted" : "")
+        .animation(Motion.bouncy, value: done)
+    }
+}
+
+// MARK: - Fixes
+
+struct HomeFixesWidget: View {
+    @EnvironmentObject private var model: MenuModel
+
+    private struct Fix: Identifiable {
+        let key: String
+        let symbol: String
+        let title: String
+        let does: String
+        var id: String { key }
+    }
+
+    private static let fixes = [
+        Fix(key: AppSwitch.autoFixFocus, symbol: "scope", title: "Lost focus",
+            does: "Hands keystrokes back to the front window when it loses them"),
+        Fix(key: AppSwitch.notificationCenterWatchdog, symbol: "bell.badge.fill", title: "Notifications",
+            does: "Restarts Notification Center when a frozen banner keeps it spinning"),
+        Fix(key: AppSwitch.universalControlWatcher, symbol: "macbook.and.ipad", title: "Universal Control",
+            does: "Resets Universal Control when a device gives up"),
+    ]
+
+    var body: some View {
+        let on = Self.fixes.filter { model.switches[$0.key] ?? false }.count
+        HomeTile(.fixes) {
+            TileNote(text: "\(on) of \(Self.fixes.count) on")
+        } content: {
+            VStack(alignment: .leading, spacing: 1) {
+                ForEach(Self.fixes) { row($0) }
+            }
+        }
+    }
+
+    private func row(_ fix: Fix) -> some View {
+        let on = model.switches[fix.key] ?? false
+        let blocked = fix.key == AppSwitch.autoFixFocus && on && !model.accessibility
+        return TileRow(title: fix.title) {
+            Image(systemName: blocked ? "exclamationmark.triangle.fill" : fix.symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(blocked ? AnyShapeStyle(Palette.warn) : on ? AnyShapeStyle(Ink.mint) : AnyShapeStyle(.tertiary))
+        } trailing: {
+            ToggleSwitch(isOn: on, tint: Palette.mint, small: true, label: fix.title) { model.perform(.setSwitch(fix.key, !on)) }
+        }
+        .help(blocked ? "Needs Accessibility permission. Its page has the button to allow it." : fix.does)
     }
 }

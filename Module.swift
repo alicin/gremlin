@@ -1,7 +1,7 @@
 import SwiftUI
 
-// Everything Gremlin does, as the window's sidebar and the shelf list it. A new utility is a new case here,
-// plus its screen in the window and its card on the shelf.
+// Everything Gremlin does, as Home and the shelf list it. A new utility is a new case here, plus its card on
+// Home, its page in the popover and its card on the shelf.
 enum Module: String, CaseIterable, Identifiable {
     case meetings, tools, keepAwake, displays, restart, fixes, ipad, universalControl, scrolling, cables, links, drives, vpn, settings
 
@@ -125,10 +125,5 @@ enum Module: String, CaseIterable, Identifiable {
         case .vpn: "Tailscale and WireGuard, without their menu bar icons"
         case .settings: "Login, transcripts and shortcuts"
         }
-    }
-
-    /// Settings sits at the bottom of the sidebar rather than in a group.
-    static var grouped: [(group: Group, modules: [Module])] {
-        Group.allCases.map { group in (group, allCases.filter { $0.group == group && $0 != .settings }) }
     }
 }

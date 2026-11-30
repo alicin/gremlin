@@ -838,8 +838,7 @@ final class Cables: ObservableObject {
             MainActor.assumeIsolated {
                 guard let self else { return }
                 // Notifications cover plugging in; the slow poll is a backstop, the fast one keeps live watts moving.
-                // A closed window can leave the page "watching", so the fast one also needs Gremlin in front.
-                if self.watching && NSApp.isActive || Date().timeIntervalSince(self.lastRead) > 30 { self.refresh() }
+                if self.watching || Date().timeIntervalSince(self.lastRead) > 30 { self.refresh() }
             }
         }
     }

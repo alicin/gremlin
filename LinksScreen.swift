@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// The Links screen in Gremlin's window, as tabs inside one page.
+// The Links page, as tabs inside it.
 
 struct LinksScreen: View {
     @EnvironmentObject private var links: Links

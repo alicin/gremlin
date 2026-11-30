@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Meetings in the window: recording from the header band, the recordings in ~/Movies/Meetings grouped by day, and
+// The Meetings page: recording from the header band, the recordings in ~/Movies/Meetings grouped by day, and
 // the picked one's summary, decisions, action items and transcript.
 
 struct MeetingsScreen: View {

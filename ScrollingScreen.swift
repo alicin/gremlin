@@ -1,6 +1,6 @@
 import SwiftUI
 
-// Scrolling in the window: a card per mouse and trackpad with its own direction. Each card lights up while its
+// The Scrolling page: a card per mouse and trackpad with its own direction. Each card lights up while its
 // device scrolls, which tells apart two mice with the same receiver name.
 struct ScrollingScreen: View {
     @EnvironmentObject private var scrolling: ScrollDirection

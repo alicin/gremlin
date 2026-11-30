@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Displays in the window: the live arrangement drawn to scale, the saved layouts beside it, and an editor that
+// The Displays page: the live arrangement drawn to scale, the saved layouts beside it, and an editor that
 // takes the layouts' place.
 
 struct DisplaysScreen: View {

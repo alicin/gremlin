@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Drives in the window: a card for each drive, vivid while it's mounted, and an editor that slides in beside them.
+// The Drives page: a card for each drive, vivid while it's mounted, and an editor that slides in beside them.
 
 private enum Leaf {
     static let fill = Palette.lime

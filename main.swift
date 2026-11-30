@@ -43,7 +43,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var cablesQuietUntil = Date.distantPast
     private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables)
     private let recordings = Recordings()
-    private lazy var window = GremlinWindow(model: model, recordings: recordings)
+    private lazy var popover = GremlinPopover(model: model, recordings: recordings) { [weak self] in self?.statusItem.button }
     private lazy var shelf = Shelf(model: model, recordings: recordings)
     private var tick: Timer?
     private var remoteStatus: String?
@@ -90,7 +90,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cables.onDisconnect = { [weak self] port in self?.cableToast.hide(port.id) }
         cableToast.open = { [weak self] id in
             self?.cables.selected = id
-            self?.window.show(.cables, page: true)
+            self?.popover.show(.cables, page: true)
         }
         sidecar.onChange = { [weak self] in self?.refresh() }
         meetings.onChange = { [weak self] in self?.refresh() }
@@ -135,9 +135,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.checkRemote()
             self?.refresh()
         }
-        window.onOpen = opened
+        popover.onOpen = opened
         shelf.onOpen = opened
-        window.onClose = { [weak self] in
+        popover.onClose = { [weak self] in
             self?.model.restarted = []
             self?.model.confirmRestartAll = false
         }
@@ -146,7 +146,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
         meetingSync.start()
         refresh()
-        if openedByHand(notification) { window.show() }
+        // A turn of the run loop later, once the paw has its place in the menu bar.
+        if openedByHand(notification) { DispatchQueue.main.async { self.popover.show() } }
     }
 
     // Starting at login or to open a link keeps Gremlin in the menu bar.
@@ -160,9 +161,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return notification.userInfo?[NSApplication.launchIsDefaultUserInfoKey] as? Bool != false
     }
 
-    // Opening Gremlin again from Finder or Spotlight shows its window.
+    // Opening Gremlin again from Finder or Spotlight shows the popover.
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
-        window.show()
+        popover.show()
         return false
     }
 
@@ -207,12 +208,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cables.stop()
     }
 
-    // While recording, a click on the record button stops it, and a right-click or Control-click opens the window.
+    // While recording, a click on the record button stops it, and a right-click or Control-click opens the popover.
     @objc private func statusClicked() {
         let event = NSApp.currentEvent
         let secondary = event?.type == .rightMouseDown || event?.modifierFlags.contains(.control) == true
         if meetings.recording != nil, !secondary { return meetings.toggle() }
-        window.toggle()
+        popover.toggle()
     }
 
     private func checkRemote() {
@@ -359,10 +360,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The card waits a moment so the link and the charger have settled before it says what they are.
     private func cableConnected(_ port: CablePort) {
         guard CableToast.enabled, Date() > cablesQuietUntil else { return }
-        if window.isVisible, NSApp.isActive, window.navigator.selection == .cables { return }
+        if popover.isOpen, popover.navigator.selection == .cables { return }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
             guard let self, self.cables.port(port.id)?.connected == true else { return }
-            if self.window.isVisible, NSApp.isActive, self.window.navigator.selection == .cables { return }
+            if self.popover.isOpen, self.popover.navigator.selection == .cables { return }
             self.cableToast.show(port.id)
         }
     }
@@ -370,6 +371,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func perform(_ action: MenuModel.Action) {
         switch action {
         case .record(let audioOnly):
+            // The popover has no place in a recording of the screen.
+            if !audioOnly { popover.close() }
             meetings.toggle(audioOnly: audioOnly)
         case .stopRecording:
             if meetings.recording != nil { meetings.toggle() }
@@ -389,13 +392,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? FileManager.default.createDirectory(at: Meetings.folder, withIntermediateDirectories: true)
             NSWorkspace.shared.open(Meetings.folder)
         case .grabText:
-            pluck.grabText()
+            awayFirst { self.pluck.grabText() }
         case .pickColor:
-            pluck.pickColor()
+            awayFirst { self.pluck.pickColor() }
         case .plainPaste:
-            pluck.pasteAsPlainText()
+            awayFirst { self.pluck.pasteAsPlainText() }
         case .fixFocus:
-            focus.fix()
+            awayFirst { self.focus.fix() }
         case .keepAwake(let stop):
             stop == 0 ? keepAwake.stop() : keepAwake.keep(for: KeepAwake.choices[stop - 1].duration)
         case .toggleSidecar:
@@ -452,12 +455,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetings.notes.logInToClaude()
         case .summarize(let folder):
             meetings.notes.process(folder)
-        case .openWindow(let module):
-            window.show(module, page: true)
+        case .showPage(let module):
+            popover.show(module, page: true)
         case .quit:
             NSApp.terminate(nil)
         }
         refresh()
+    }
+
+    /// These capture the screen or act on the app in front, so the popover gets out of the way first.
+    private func awayFirst(_ work: @escaping @MainActor () -> Void) {
+        guard popover.isOpen else { return work() }
+        popover.close()
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { work() }
     }
 
     // A login item opens the app from where it was registered, so after the app moves it's registered again from

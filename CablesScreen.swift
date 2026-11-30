@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-// Cables in the window: the map of the Mac's ports up top, and below it everything about the selected one, from a
+// The Cables page: the map of the Mac's ports up top, and below it everything about the selected one, from a
 // plain verdict down to the raw e-marker words, all of it on show.
 struct CablesScreen: View {
     @EnvironmentObject private var cables: Cables

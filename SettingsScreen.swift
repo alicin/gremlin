@@ -18,7 +18,7 @@ struct SettingsScreen: View {
         ("Open the copied link", "⌃⌥⌘L"),
         ("Show the shelf", "⌃⌥⌘G"),
     ]
-    private static let inWindow = [("Search", "⌘K"), ("Settings", "⌘,")]
+    private static let inPopover = [("Back to Home", "⌘["), ("Settings", "⌘,"), ("Close", "⌘W")]
 
     private var version: String {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
@@ -94,11 +94,11 @@ struct SettingsScreen: View {
             VStack(spacing: 7) {
                 ForEach(Self.anywhere, id: \.0) { shortcut($0.0, $0.1) }
                 HStack {
-                    Text("In this window").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary)
+                    Text("With Gremlin open").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary)
                     Spacer()
                 }
                 .padding(.top, 6)
-                ForEach(Self.inWindow, id: \.0) { shortcut($0.0, $0.1) }
+                ForEach(Self.inPopover, id: \.0) { shortcut($0.0, $0.1) }
             }
         }
     }
