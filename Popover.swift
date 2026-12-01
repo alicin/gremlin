@@ -36,6 +36,8 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
     private var monitors: [Any] = []
     private var activation: NSObjectProtocol?
     private var closedAt = Date.distantPast
+    private var clickedAway = Date.distantPast
+    private var stale = false
 
     // A click elsewhere closes the popover, often just to copy something for the page that's open. Reopened within
     // this long it's still on that page, with anything half typed.
@@ -45,18 +47,28 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
         self.model = model
         self.recordings = recordings
         self.button = button
+        super.init()
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil,
+                                                   queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.stale = true }
+        }
     }
 
     func toggle() {
+        // The menu bar is the system's window, so a click on the paw comes in as a click elsewhere first and has
+        // closed the popover by the time the paw's own action arrives.
+        if !isOpen, Date().timeIntervalSince(clickedAway) < 0.4 { return }
         isOpen ? close() : show()
     }
 
     func show(_ module: Module? = nil, page: Bool = false) {
+        let rested = !isOpen && Date().timeIntervalSince(closedAt) > Self.keeps
         if page {
             navigator.selection = module
-        } else if !isOpen, Date().timeIntervalSince(closedAt) > Self.keeps {
+        } else if rested {
             navigator.selection = nil
         }
+        if !isOpen, rested || stale { retire() }
         onOpen?()
         let window = self.window ?? makeWindow()
         self.window = window
@@ -84,6 +96,17 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
             MainActor.assumeIsolated { if self?.isOpen != true { window.orderOut(nil) } }
         }
         onClose?()
+    }
+
+    /// A window made before a wake that brought the displays back was ordered front without ever appearing, so one
+    /// that has sat closed, or seen the displays change, is replaced instead of reused.
+    private func retire() {
+        stale = false
+        guard let window else { return }
+        window.delegate = nil
+        window.orderOut(nil)
+        window.contentView = nil
+        self.window = nil
     }
 
     private func makeWindow() -> GlassWindow {
@@ -143,7 +166,10 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
 
     private func installMonitors() {
         monitors.append(NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] _ in
-            MainActor.assumeIsolated { self?.close() }
+            MainActor.assumeIsolated {
+                self?.clickedAway = Date()
+                self?.close()
+            }
         } as Any)
         monitors.append(NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             nonisolated(unsafe) let key = event
