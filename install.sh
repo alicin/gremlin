@@ -28,12 +28,13 @@ trap 'rm -rf "$build"' EXIT
 # Screen Recording grants follow the signing certificate, so a stable one keeps the grant across rebuilds.
 if ! security find-identity -p codesigning "$keychain" | grep -q "\"$identity\""; then
     echo "Creating the \"$identity\" certificate in the login keychain..."
-    openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
+    # macOS's own openssl: `security import` rejects the PKCS#12 that Homebrew's OpenSSL 3+ writes.
+    /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \
         -keyout "$build/key.pem" -out "$build/cert.pem" -subj "/CN=$identity" \
         -addext "keyUsage=critical,digitalSignature" \
         -addext "extendedKeyUsage=critical,codeSigning" \
         -addext "basicConstraints=critical,CA:false" 2>/dev/null
-    openssl pkcs12 -export -inkey "$build/key.pem" -in "$build/cert.pem" \
+    /usr/bin/openssl pkcs12 -export -inkey "$build/key.pem" -in "$build/cert.pem" \
         -name "$identity" -out "$build/identity.p12" -passout pass:gremlin
     security import "$build/identity.p12" -k "$keychain" -P gremlin -T /usr/bin/codesign >/dev/null
 fi
