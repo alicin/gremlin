@@ -64,9 +64,9 @@ private struct TailscalePanel: View {
         let on = vpn.tailscaleOn
         Well(padding: 18, fill: true) {
             HStack(spacing: 12) {
-                IconTile(symbol: "point.3.filled.connected.trianglepath.dotted", tint: on ? Palette.ocean : Palette.slate, size: 46)
+                IconTile(symbol: "point.3.filled.connected.trianglepath.dotted", tint: on ? Palette.ocean : nil, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Tailscale").font(.system(size: 18, weight: .bold, design: .rounded))
+                    Text("Tailscale").font(.system(size: 18, weight: .bold))
                     Text(status).font(.system(size: 12.5)).foregroundStyle(state?.needsLogin == true ? AnyShapeStyle(Ink.amber) : AnyShapeStyle(.secondary))
                 }
                 Spacer(minLength: 8)
@@ -297,7 +297,7 @@ private struct MenuBarTip: View {
     var body: some View {
         Well(padding: 16) {
             HStack(alignment: .top, spacing: 12) {
-                IconTile(symbol: "menubar.rectangle", tint: Palette.slate, size: 30)
+                IconTile(symbol: "menubar.rectangle", size: 30)
                 VStack(alignment: .leading, spacing: 4) {
                     Text("Hide their menu bar icons").font(.system(size: 13.5, weight: .semibold))
                     Text("Tailscale and WireGuard keep running with their icons hidden. Turn them off under Menu Bar in System Settings.")

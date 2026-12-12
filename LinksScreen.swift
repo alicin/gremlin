@@ -127,7 +127,7 @@ private func menuIcon(_ image: NSImage?) -> NSImage? {
     return copy
 }
 
-private let sectionFont = Font.system(size: 12, weight: .semibold, design: .rounded)
+private let sectionFont = Font.system(size: 12, weight: .semibold)
 private let monoFont = Font.system(size: 12, weight: .medium, design: .monospaced)
 
 /// The page's quiet inset panel, like `Well`, with room for controls beside the title.
@@ -150,7 +150,7 @@ private struct LinkPane<Trailing: View, Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             if let title {
                 HStack(spacing: 8) {
-                    Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     trailing
                 }
@@ -260,7 +260,7 @@ private struct LinkTargetIcon: View {
                     .font(.system(size: size * 0.24, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: size * 0.42, height: size * 0.42)
-                    .background(Circle().fill(Palette.indigo))
+                    .background(Circle().fill(Palette.slate))
                     .overlay(Circle().strokeBorder(.white.opacity(0.7), lineWidth: 1))
                     .offset(x: 2, y: 2)
             }
@@ -433,7 +433,7 @@ private struct LinkHeaderActions: View {
                 HStack(spacing: 8) {
                     Image(systemName: "doc.on.clipboard.fill").font(.system(size: 12, weight: .semibold))
                     if !compact { Text("Open copied link") }
-                    ShortcutCap(keys: "⌃⌥⌘L", onColor: true)
+                    ShortcutCap(keys: "⌃⌥⌘L")
                 }
                 .fixedSize()
             }
@@ -455,7 +455,7 @@ private struct LinkHeaderActions: View {
                 }
             } else {
                 Button("Make default") { links.makeDefault() }
-                    .buttonStyle(CapsuleButton(tint: Color(hex: 0xD2337A), white: true))
+                    .buttonStyle(CapsuleButton(tint: Palette.pink))
                     .fixedSize()
                     .help("Sends every link through Gremlin. macOS asks you to confirm.")
             }
@@ -467,16 +467,14 @@ private struct LinkHeaderActions: View {
 private struct LinkBandButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.leading, 12)
-            .padding(.trailing, 10)
-            .frame(height: 32)
-            .background(Capsule().fill(.white.opacity(configuration.isPressed ? 0.3 : 0.2)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
+            .font(.system(size: 12.5, weight: .semibold))
+            .foregroundStyle(.primary)
+            .padding(.leading, 11)
+            .padding(.trailing, 9)
+            .frame(height: 26)
+            .background(Capsule().fill(Palette.well2))
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.96 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -544,23 +542,23 @@ private struct LinkTabStrip: View {
         } label: {
             HStack(spacing: 6) {
                 Image(systemName: tab.symbol).font(.system(size: 11.5, weight: .semibold))
-                Text(tab.title).font(.system(size: 13, weight: .semibold, design: .rounded))
+                Text(tab.title).font(.system(size: 13, weight: .semibold))
                 if let n = count(tab) {
                     Text("\(n)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
                         .padding(.horizontal, 5)
                         .frame(minWidth: 18, minHeight: 16)
-                        .background(Capsule().fill(on ? Color.white.opacity(0.25) : Color.primary.opacity(0.08)))
+                        .background(Capsule().fill(Color.primary.opacity(0.08)))
                 }
             }
-            .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
-            .padding(.horizontal, 13)
-            .frame(height: 30)
+            .foregroundStyle(on ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .padding(.horizontal, 12)
+            .frame(height: 26)
             .background {
                 if on {
                     Capsule()
-                        .fill(LinearGradient(colors: [Palette.pink.mixed(with: .white, 0.1), Palette.pink.mixed(with: .black, 0.08)], startPoint: .top, endPoint: .bottom))
-                        .shadow(color: Palette.pink.opacity(0.35), radius: 6, y: 2)
+                        .fill(Palette.page)
+                        .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                         .matchedGeometryEffect(id: "tab", in: space)
                 }
             }
@@ -619,14 +617,14 @@ private struct LinkTodayPanel: View {
         let rest = groups.dropFirst(4).reduce(0) { $0 + $1.count }
 
         VStack(alignment: .leading, spacing: 12) {
-            Text("Today").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+            Text("Today").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(today.count)\(capped ? "+" : "")")
-                    .font(.system(size: 46, weight: .heavy, design: .rounded))
-                    .foregroundStyle(LinearGradient(colors: [Palette.pink.mixed(with: .white, 0.08), Palette.grape], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .font(.system(size: 40, weight: .bold))
+                    .foregroundStyle(Ink.pink)
                     .contentTransition(.numericText())
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(today.count == 1 ? "link opened" : "links opened").font(.system(size: 14, weight: .semibold, design: .rounded))
+                    Text(today.count == 1 ? "link opened" : "links opened").font(.system(size: 14, weight: .semibold))
                     Text(subtitle(today: today.count, cleaned: cleaned)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
@@ -638,10 +636,10 @@ private struct LinkTodayPanel: View {
                         let total = Double(today.count)
                         let gaps = CGFloat(shown.count + (rest > 0 ? 1 : 0) - 1) * 3
                         ForEach(Array(shown.enumerated()), id: \.offset) { i, group in
-                            Capsule().fill(Self.colors[i].gradient).frame(width: max(6, (geo.size.width - gaps) * Double(group.count) / total))
+                            Capsule().fill(Self.colors[i]).frame(width: max(6, (geo.size.width - gaps) * Double(group.count) / total))
                         }
                         if rest > 0 {
-                            Capsule().fill(Palette.slate.gradient).frame(width: max(6, (geo.size.width - gaps) * Double(rest) / total))
+                            Capsule().fill(Palette.slate).frame(width: max(6, (geo.size.width - gaps) * Double(rest) / total))
                         }
                     }
                 }
@@ -662,7 +660,7 @@ private struct LinkTodayPanel: View {
         }
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PaperSurface(tint: Palette.pink, radius: 18))
+        .background(CardSurface(radius: 18))
         .animation(Motion.snappy, value: today.count)
     }
 
@@ -681,7 +679,7 @@ private struct LinkTodayPanel: View {
                 Text(parts.dropFirst().joined(separator: " · ")).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 6)
-            Text("\(count)").font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+            Text("\(count)").font(.system(size: 13, weight: .bold).monospacedDigit())
         }
     }
 }
@@ -826,7 +824,6 @@ private struct LinkTargetTile: View {
         Button(action: action) {
             VStack(spacing: 3) {
                 LinkTargetIcon(target: target, size: 34)
-                    .shadow(color: .black.opacity(selected ? 0.18 : 0), radius: 3, y: 1)
                     .padding(.bottom, 4)
                 Text(links.appName(target))
                     .font(.system(size: 12.5, weight: .semibold))
@@ -837,10 +834,8 @@ private struct LinkTargetTile: View {
                 Text(caption)
                     .font(.system(size: 11))
                     .lineLimit(1)
-                    .opacity(selected ? 0.9 : 1)
-                    .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
             }
-            .foregroundStyle(selected ? Color.white : Color.primary)
             .padding(.horizontal, 6)
             .padding(.top, 12)
             .padding(.bottom, 10)
@@ -848,19 +843,19 @@ private struct LinkTargetTile: View {
             .frame(height: 112)
             .background {
                 if selected {
-                    VividSurface(colors: Module.links.fill, symbol: "checkmark", radius: 16)
+                    CardSurface(tint: Palette.pink, radius: 16).overlay(shape.strokeBorder(Palette.pink, lineWidth: 1.5))
                 } else {
-                    shape.fill(Palette.page).overlay(shape.strokeBorder(Palette.stroke, lineWidth: 1))
+                    CardSurface(radius: 16)
                 }
             }
             .overlay(alignment: .topTrailing) {
                 if count > 0 {
                     Text("\(count)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(selected ? AnyShapeStyle(.white) : AnyShapeStyle(Ink.pink))
+                        .font(.system(size: 10.5, weight: .bold).monospacedDigit())
+                        .foregroundStyle(Ink.pink)
                         .padding(.horizontal, 6)
                         .frame(minWidth: 20, minHeight: 18)
-                        .background(Capsule().fill(selected ? Color.white.opacity(0.25) : Palette.pink.opacity(0.16)))
+                        .background(Capsule().fill(Palette.pink.opacity(0.16)))
                         .padding(7)
                         .help("\(count) today")
                 }
@@ -868,7 +863,7 @@ private struct LinkTargetTile: View {
             .contentShape(shape)
         }
         .buttonStyle(LinkPressStyle())
-        .hoverLift(1.03)
+        .hoverLift()
         .help(selected ? "Links open here unless a rule says otherwise" : "Open links in \(links.title(of: target))")
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
@@ -1041,12 +1036,12 @@ private struct LinkRouteSteps: View {
                 ForEach(steps.indices, id: \.self) { i in
                     if i > 0 { Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold)).foregroundStyle(.tertiary) }
                     Text(steps[i])
-                        .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                        .font(.system(size: 11.5, weight: .semibold))
                         .lineLimit(1)
                         .foregroundStyle(decided == i ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
                         .padding(.horizontal, 8)
                         .frame(height: 22)
-                        .background(Capsule().fill(decided == i ? AnyShapeStyle(Palette.pink.gradient) : AnyShapeStyle(Color.primary.opacity(0.06))))
+                        .background(Capsule().fill(decided == i ? Palette.pink : Color.primary.opacity(0.06)))
                         .fixedSize()
                 }
             }
@@ -1183,7 +1178,7 @@ private struct LinkRulesTab: View {
                         Text("Copy or paste")
                         Image(systemName: "chevron.down").font(.system(size: 8.5, weight: .bold))
                     }
-                    .font(.system(size: 13, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold))
                     .padding(.horizontal, 12)
                     .frame(height: 30)
                     .background(Capsule().fill(Palette.well2))
@@ -1279,10 +1274,10 @@ private struct LinkRuleRow: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         HStack(spacing: 10) {
             Text("\(number)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 22, height: 22)
-                .background(Circle().fill(rule.isOn ? AnyShapeStyle(Palette.pink.gradient) : AnyShapeStyle(Palette.slate.opacity(0.6))))
+                .background(Circle().fill(rule.isOn ? Palette.pink : Palette.slate.opacity(0.6)))
             VStack(alignment: .leading, spacing: 2) {
                 Text(rule.name.isEmpty ? "Untitled" : rule.name)
                     .font(.system(size: 13.5, weight: .semibold))
@@ -1364,7 +1359,7 @@ private struct LinkEveryLinkRow: View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         let script = links.config.script.trimmingCharacters(in: .whitespacesAndNewlines)
         HStack(spacing: 10) {
-            IconTile(symbol: "curlybraces", tint: Palette.slate, size: 22)
+            IconTile(symbol: "curlybraces", size: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text("Before any rule").font(.system(size: 13.5, weight: .semibold))
                 Text(script.isEmpty ? "A script for every link, if you need one" : script.components(separatedBy: .newlines).first ?? "")
@@ -1401,16 +1396,12 @@ private struct LinkRulesExplainer: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: "arrow.triangle.branch")
-                .font(.system(size: 22, weight: .semibold))
-                .frame(width: 48, height: 48)
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white.opacity(0.22)))
-                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
+            IconTile(symbol: "arrow.triangle.branch", tint: Palette.pink, size: 40)
             Text(links.config.rules.isEmpty ? "Send some links somewhere else" : "Pick a rule to change it")
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(.system(size: 17, weight: .semibold))
             Text("A rule sends links from a site or an app to a browser, a profile, a private window or another app. Rules are checked top to bottom, and the first one that fits wins.")
-                .font(.system(size: 13, weight: .medium))
-                .opacity(0.92)
+                .font(.system(size: 12.5))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 6) {
                 ForEach(Self.examples, id: \.0) { example in
@@ -1422,21 +1413,19 @@ private struct LinkRulesExplainer: View {
                     }
                     .padding(.horizontal, 12)
                     .frame(height: 34)
-                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(.white.opacity(0.16)))
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5))
+                    .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(Palette.well2))
                 }
             }
             .padding(.top, 4)
             Spacer(minLength: 0)
             Text("Tip: ⌘-click a browser in the picker to make a rule for that site.")
-                .font(.system(size: 12.5, weight: .medium))
-                .opacity(0.9)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }
-        .foregroundStyle(.white)
-        .padding(20)
+        .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(VividSurface(colors: Module.links.fill, symbol: "arrow.triangle.branch", radius: 18))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -1472,13 +1461,13 @@ private struct LinkRuleEditor: View {
                 VStack(alignment: .leading, spacing: 18) {
                     HStack(spacing: 10) {
                         Text("\(number)")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.system(size: 13, weight: .bold))
                             .foregroundStyle(.white)
                             .frame(width: 28, height: 28)
-                            .background(Circle().fill(Palette.pink.gradient))
+                            .background(Circle().fill(Palette.pink))
                         TextField("Name this rule", text: rule.name)
                             .textFieldStyle(.plain)
-                            .font(.system(size: 19, weight: .bold, design: .rounded))
+                            .font(.system(size: 19, weight: .bold))
                             .focused($nameFocused)
                         ToggleSwitch(isOn: current.isOn, tint: Palette.pink, label: "Rule on") { rule.wrappedValue.isOn.toggle() }
                             .help(current.isOn ? "Turn this rule off" : "Turn this rule on")
@@ -1578,7 +1567,7 @@ private struct LinkRuleEditor: View {
             if let url = links.appURL(app) {
                 Image(nsImage: NSWorkspace.shared.icon(forFile: url.path)).resizable().frame(width: 22, height: 22)
             } else {
-                IconTile(symbol: "app.dashed", tint: Palette.slate, size: 20)
+                IconTile(symbol: "app.dashed", size: 20)
             }
             Text(links.appURL(app).map(Browsers.name) ?? app).font(.system(size: 13, weight: .medium)).lineLimit(1)
             Spacer(minLength: 0)
@@ -1606,7 +1595,7 @@ private struct LinkRuleEditor: View {
                 Image(systemName: "plus").font(.system(size: 11, weight: .bold))
                 Text(empty ? "Any app. Add one to narrow it down" : "Add an app")
             }
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
+            .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(empty ? AnyShapeStyle(.secondary) : AnyShapeStyle(Ink.pink))
             .padding(.horizontal, 14)
             .frame(height: 30)
@@ -1655,9 +1644,9 @@ private struct LinkEveryLinkEditor: View {
     var body: some View {
         LinkPane(fill: true, padding: 18) {
             HStack(spacing: 12) {
-                IconTile(symbol: "curlybraces", tint: Palette.slate, size: 34)
+                IconTile(symbol: "curlybraces", size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Before any rule").font(.system(size: 19, weight: .bold, design: .rounded))
+                    Text("Before any rule").font(.system(size: 19, weight: .bold))
                     Text("Runs on every link first, so it can change which rule matches.").font(.system(size: 12)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
@@ -1759,10 +1748,10 @@ private struct LinkBrowserRow: View {
         return TextField(autoKey?.uppercased() ?? "", text: key)
             .multilineTextAlignment(.center)
             .textFieldStyle(.plain)
-            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+            .font(.system(size: 12.5, weight: .semibold))
             .frame(width: 28, height: 28)
             .background {
-                shape.fill(Color.dynamic(light: .white, dark: NSColor(hex: 0x2C2558)))
+                shape.fill(Color.dynamic(light: .white, dark: NSColor(hex: 0x3A3A40)))
                     .shadow(color: .black.opacity(0.22), radius: 0, y: 1.5)
             }
             .overlay(shape.strokeBorder(.primary.opacity(0.1), lineWidth: 0.5))
@@ -1791,31 +1780,30 @@ private struct LinkPickerPreview: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
-                Text("The picker").font(.system(size: 17, weight: .bold, design: .rounded))
-                Text("For Ask Every Time. Press a key or click.").font(.system(size: 12, weight: .medium)).opacity(0.88)
+                Text("The picker").font(.system(size: 15, weight: .semibold))
+                Text("For Ask Every Time. Press a key or click.").font(.system(size: 12)).foregroundStyle(.secondary)
             }
             HStack(spacing: 6) {
                 ForEach(targets.prefix(5)) { target in
                     VStack(spacing: 5) {
                         LinkTargetIcon(target: target, size: 30)
-                        Keycap(text: keys[target.id]?.uppercased() ?? "·", small: true, onColor: true)
+                        Keycap(text: keys[target.id]?.uppercased() ?? "·", small: true)
                     }
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 8)
-                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(target == links.primary ? 0.26 : 0.13)))
+                    .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(target == links.primary ? Palette.pink.opacity(0.2) : Palette.well2))
                 }
                 if targets.count > 5 {
-                    Text("+\(targets.count - 5)").font(.system(size: 13, weight: .bold, design: .rounded)).frame(width: 30)
+                    Text("+\(targets.count - 5)").font(.system(size: 13, weight: .bold)).frame(width: 30)
                 }
             }
             if targets.isEmpty {
-                Text("Nothing to choose from, so links go straight to the default.").font(.system(size: 12, weight: .medium)).opacity(0.9)
+                Text("Nothing to choose from, so links go straight to the default.").font(.system(size: 12)).foregroundStyle(.secondary)
             }
         }
-        .foregroundStyle(.white)
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(VividSurface(colors: Module.links.fill, symbol: "cursorarrow.click.2", radius: 18))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -1942,7 +1930,7 @@ private struct LinkAppCard: View {
                 }
             }
             VStack(alignment: .leading, spacing: 3) {
-                Text(app.title).font(.system(size: 15, weight: .bold, design: .rounded))
+                Text(app.title).font(.system(size: 15, weight: .bold))
                 Text(look.example).font(.system(size: 11.5, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1)
             }
             Text(caption(installed: installed, on: on))
@@ -1953,11 +1941,7 @@ private struct LinkAppCard: View {
         .padding(16)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
-            if on {
-                PaperSurface(tint: look.tint, radius: 18)
-            } else {
-                RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.well)
-            }
+            CardSurface(tint: on ? look.tint : nil, radius: 18)
         }
         .opacity(installed == nil ? 0.75 : 1)
         .animation(Motion.snappy, value: on)
@@ -1986,7 +1970,7 @@ private struct LinkHistoryTab: View {
         let icons = links.targetsByTitle()
         VStack(spacing: 14) {
             HStack(spacing: 12) {
-                IconTile(symbol: "externaldrive.fill", tint: Palette.slate, size: 30)
+                IconTile(symbol: "externaldrive.fill", size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Keep history after quitting").font(.system(size: 13.5, weight: .semibold))
                     Text(links.config.keepHistory ? "Up to 500 links, on this Mac only" : "The last 50, until Gremlin quits")
@@ -2016,7 +2000,7 @@ private struct LinkHistoryTab: View {
                     VStack(spacing: 10) {
                         Image(systemName: q.isEmpty ? "clock.arrow.circlepath" : "magnifyingglass")
                             .font(.system(size: 30, weight: .medium)).foregroundStyle(.tertiary)
-                        Text(q.isEmpty ? "No links yet" : "Nothing matches “\(q)”").font(.system(size: 15, weight: .semibold, design: .rounded))
+                        Text(q.isEmpty ? "No links yet" : "Nothing matches “\(q)”").font(.system(size: 15, weight: .semibold))
                         if q.isEmpty {
                             Text("Each link shows up here with the app it came from, where it went and why.")
                                 .font(.system(size: 12.5)).foregroundStyle(.secondary).multilineTextAlignment(.center)

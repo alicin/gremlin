@@ -45,15 +45,15 @@ private struct RestartAllButton: View {
             if armed {
                 Text("This empties the clipboard too")
                     .font(.system(size: 12.5, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .transition(.opacity.combined(with: .offset(x: 12)))
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
             }
             Button { model.perform(.restartAll) } label: {
                 Label(armed ? "Click again to restart all" : everything ? "Everything restarted" : "Restart all",
                       systemImage: armed ? "exclamationmark.triangle.fill" : everything ? "checkmark" : "arrow.clockwise")
                     .contentTransition(.symbolEffect(.replace))
             }
-            .buttonStyle(CapsuleButton(tint: armed ? Palette.coral : Palette.slate.mixed(with: .black, 0.12), white: !armed, big: true))
+            .buttonStyle(CapsuleButton(tint: Palette.coral, neutral: !armed))
             .help("Restarts every part below. It also empties the clipboard, so it takes a second click.")
         }
         .animation(Motion.snappy, value: armed)
@@ -85,17 +85,16 @@ private struct PartTile: View {
         Button { model.perform(.restart(index)) } label: {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .top) {
-                    IconTile(symbol: item.symbol, tint: done ? Palette.mint : Palette.slate, size: 38)
+                    IconTile(symbol: item.symbol, tint: done ? Palette.mint : nil, size: 34)
                     Spacer()
                     Image(systemName: done ? "checkmark" : "arrow.clockwise")
                         .font(.system(size: 12, weight: .bold))
                         .foregroundStyle(done ? AnyShapeStyle(Ink.mint) : AnyShapeStyle(.secondary))
                         .frame(width: 28, height: 28)
-                        .background(Circle().fill(Palette.page))
                         .contentTransition(.symbolEffect(.replace))
                 }
                 Spacer(minLength: 10)
-                Text(item.title).font(.system(size: 15, weight: .semibold, design: .rounded)).lineLimit(1)
+                Text(item.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 Group {
                     if done {
                         Text("Restarted").fontWeight(.semibold).foregroundStyle(Ink.mint)
@@ -112,22 +111,14 @@ private struct PartTile: View {
             }
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background {
-                ZStack(alignment: .bottomTrailing) {
-                    shape.fill(Palette.well)
-                    if done { shape.fill(Palette.mint.opacity(0.12)) }
-                    DevicesParts.Watermark(symbol: item.symbol, tint: done ? Palette.mint : Palette.slate, size: 84, opacity: done ? 0.1 : 0.07)
-                }
-                .clipShape(shape)
-            }
-            .overlay { if done { shape.strokeBorder(Palette.mint.opacity(0.35), lineWidth: 1) } }
+            .background(CardSurface(tint: done ? Palette.mint : nil, radius: 18))
             .contentShape(shape)
         }
         .buttonStyle(DevicesParts.TileStyle())
-        .hoverLift(1.02)
+        .hoverLift()
         .help("Restarts \(item.processes.joined(separator: ", then "))")
         .accessibilityLabel("Restart \(item.title)")
         .accessibilityValue(done ? "Restarted" : "")
-        .animation(Motion.bouncy, value: done)
+        .animation(Motion.snappy, value: done)
     }
 }

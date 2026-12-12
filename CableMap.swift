@@ -421,7 +421,7 @@ private struct MapCard: View {
         let shape = RoundedRectangle(cornerRadius: 16, style: .continuous)
         HStack(spacing: 11) {
             if story.connected {
-                IconTile(symbol: story.symbol, tint: selected ? Palette.emerald : Palette.slate, size: 36)
+                IconTile(symbol: story.symbol, tint: selected ? Palette.emerald : nil, size: 36)
             } else {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .strokeBorder(.secondary.opacity(0.5), style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
@@ -430,7 +430,7 @@ private struct MapCard: View {
             }
             VStack(alignment: .leading, spacing: 1) {
                 Text(caption)
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .bold))
                     .tracking(0.4)
                     .foregroundStyle(selected ? AnyShapeStyle(Ink.emerald) : AnyShapeStyle(.tertiary))
                 Text(story.connected ? story.name : "Empty")
@@ -450,7 +450,7 @@ private struct MapCard: View {
             }
             if fresh {
                 Text("NEW")
-                    .font(.system(size: 9, weight: .heavy, design: .rounded))
+                    .font(.system(size: 9, weight: .heavy))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 6)
                     .frame(height: 17)
@@ -476,7 +476,7 @@ private struct MapCard: View {
         }
         .overlay { if fresh { FreshRing(shape: shape) } }
         .contentShape(shape)
-        .hoverLift(1.02)
+        .hoverLift()
         .animation(Motion.bouncy, value: fresh)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

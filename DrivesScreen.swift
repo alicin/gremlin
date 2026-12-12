@@ -1,15 +1,11 @@
 import AppKit
 import SwiftUI
 
-// The Drives page: a card for each drive, vivid while it's mounted, and an editor that slides in beside them.
+// The Drives page: a card for each drive, in the module's color while it's mounted, and an editor beside them.
 
 private enum Leaf {
     static let fill = Palette.lime
-    static let deep = Palette.lime.mixed(with: .black, 0.3)
     static let ink = Ink.lime
-    static let night = Palette.lime.mixed(with: .black, 0.5)
-    // Deeper than the module's fill, so white text on a mounted drive stays readable.
-    static let vivid = [Palette.lime.mixed(with: .white, 0.06), Palette.lime.mixed(with: .black, 0.1), Palette.lime.mixed(with: .black, 0.28)]
 }
 
 struct DrivesScreen: View {
@@ -25,7 +21,7 @@ struct DrivesScreen: View {
     var body: some View {
         ScreenCard(module: .drives, scrolls: false) {
             Button(action: add) { Label("Add drive", systemImage: "plus") }
-                .buttonStyle(CapsuleButton(tint: Leaf.deep, white: true))
+                .buttonStyle(CapsuleButton(tint: Leaf.fill))
         } content: {
             HStack(alignment: .top, spacing: 0) {
                 ScrollView(.vertical) {
@@ -148,27 +144,26 @@ private struct DriveCard: View {
     var body: some View {
         let status = drives.status(of: drive)
         let state = DriveState(drive, status)
-        let vivid = state == .mounted
-        let sub: Color = vivid ? .white.opacity(0.82) : .secondary
+        let live = state == .mounted
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                DriveIcon(state: state, vivid: vivid)
+                DriveIcon(state: state)
                 Spacer(minLength: 8)
-                StateChip(state: state, vivid: vivid)
+                StateChip(state: state)
             }
             .padding(.bottom, 14)
             HStack(spacing: 6) {
                 Text(drive.title.isEmpty ? "New drive" : drive.title)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.system(size: 20, weight: .bold))
                     .lineLimit(1)
                 if drive.readOnly {
-                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(sub).help("Read only")
+                    Image(systemName: "lock.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).help("Read only")
                 }
             }
             if !drive.host.isEmpty {
                 Text(drive.place)
                     .font(.system(size: 12, design: .monospaced))
-                    .foregroundStyle(sub)
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .padding(.top, 3)
@@ -176,23 +171,23 @@ private struct DriveCard: View {
             if let line = detail(state) {
                 Label(line.text, systemImage: line.symbol)
                     .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(vivid ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .padding(.top, 10)
             }
-            Rectangle().fill(vivid ? Color.white.opacity(0.24) : Palette.stroke).frame(height: 1).padding(.vertical, 14)
+            Rectangle().fill(Palette.stroke).frame(height: 1).padding(.vertical, 14)
             VStack(spacing: 10) {
                 row("Folder") {
                     Text(drive.folder.isEmpty ? "Home folder" : drive.folder)
-                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(sub).lineLimit(1).truncationMode(.head)
+                        .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
                 row("Mount when Gremlin starts") {
-                    ToggleSwitch(isOn: drive.mountAtLaunch, tint: vivid ? Leaf.night : Leaf.fill, small: true, label: "Mount when Gremlin starts") {
+                    ToggleSwitch(isOn: drive.mountAtLaunch, tint: Leaf.fill, small: true, label: "Mount when Gremlin starts") {
                         drives.update(drive.id) { $0.mountAtLaunch.toggle() }
                     }
                 }
                 row("Read only") {
-                    ToggleSwitch(isOn: drive.readOnly, tint: vivid ? Leaf.night : Leaf.fill, small: true, label: "Read only") {
+                    ToggleSwitch(isOn: drive.readOnly, tint: Leaf.fill, small: true, label: "Read only") {
                         drives.update(drive.id) { $0.readOnly.toggle() }
                     }
                 }
@@ -205,21 +200,14 @@ private struct DriveCard: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, 12)
             }
-            DriveActions(drive: drive, state: state, vivid: vivid, edit: edit)
+            DriveActions(drive: drive, state: state, edit: edit)
         }
         .padding(18)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .foregroundStyle(vivid ? Color.white : Color.primary)
-        .background {
-            if vivid {
-                VividSurface(colors: Leaf.vivid, symbol: "externaldrive.fill.badge.wifi", radius: 22)
-            } else {
-                PaperSurface(tint: state.warning ? Palette.warn : Palette.lime, radius: 22)
-            }
-        }
+        .background(CardSurface(tint: state.warning ? Palette.warn : live ? Leaf.fill : nil, radius: 18))
         .overlay {
             if selected {
-                RoundedRectangle(cornerRadius: 26, style: .continuous)
+                RoundedRectangle(cornerRadius: 22, style: .continuous)
                     .strokeBorder(Palette.lime, lineWidth: 2)
                     .padding(-4)
             }
@@ -257,35 +245,25 @@ private struct DriveCard: View {
 
 private struct DriveIcon: View {
     let state: DriveState
-    let vivid: Bool
 
     var body: some View {
-        if vivid {
-            Image(systemName: "externaldrive.fill.badge.wifi")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 44, height: 44)
-                .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(.white.opacity(0.22)))
-                .overlay(RoundedRectangle(cornerRadius: 12, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
-        } else {
-            IconTile(symbol: state.isMounted ? "externaldrive.fill.badge.exclamationmark" : "externaldrive.fill",
-                     tint: state.warning ? Palette.amber : state.busy ? Palette.lime : Palette.slate, size: 44)
-        }
+        IconTile(symbol: state.warning && state.isMounted ? "externaldrive.fill.badge.exclamationmark" : "externaldrive.fill",
+                 tint: state.warning ? Palette.amber : state.busy || state.isMounted ? Leaf.fill : nil, size: 40)
     }
 }
 
 private struct StateChip: View {
     let state: DriveState
-    let vivid: Bool
 
     var body: some View {
-        let ink: Color = vivid ? .white : state.warning ? Ink.amber : state.busy ? Ink.sky : .secondary
-        let fill: Color = vivid ? .white.opacity(0.22) : state.warning ? Palette.warn.opacity(0.15) : state.busy ? Palette.busy.opacity(0.14) : Color.primary.opacity(0.07)
+        let live = state == .mounted
+        let ink: Color = live ? Leaf.ink : state.warning ? Ink.amber : state.busy ? Ink.sky : .secondary
+        let fill: Color = live ? Leaf.fill.opacity(0.18) : state.warning ? Palette.warn.opacity(0.15) : state.busy ? Palette.busy.opacity(0.14) : Color.primary.opacity(0.07)
         HStack(spacing: 5) {
             if state.busy {
                 Spin(tint: ink, size: 10, line: 1.6)
             } else {
-                Circle().fill(vivid ? Color.white : state.warning ? Palette.warn : Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
+                Circle().fill(live ? Leaf.fill : state.warning ? Palette.warn : Color.secondary.opacity(0.6)).frame(width: 6, height: 6)
             }
             Text(state.label).font(.system(size: 11.5, weight: .semibold))
         }
@@ -299,7 +277,6 @@ private struct StateChip: View {
 private struct DriveActions: View {
     let drive: Drive
     let state: DriveState
-    let vivid: Bool
     let edit: () -> Void
     @EnvironmentObject private var drives: Drives
 
@@ -307,25 +284,25 @@ private struct DriveActions: View {
         HStack(spacing: 8) {
             switch state {
             case .noHost:
-                Button("Add a host", action: edit).buttonStyle(CapsuleButton(tint: Leaf.deep))
+                Button("Add a host", action: edit).buttonStyle(CapsuleButton(tint: Leaf.fill))
             case .off:
-                Button("Mount") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.deep))
+                Button("Mount") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
             case .failed:
-                Button("Try again") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.deep))
+                Button("Try again") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
             case .connecting:
                 Button("Cancel") { drives.cancel(drive) }.buttonStyle(CapsuleButton(neutral: true))
             case .mounted:
                 Button { drives.reveal(drive) } label: { Label("Open", systemImage: "folder") }
-                    .buttonStyle(CapsuleButton(tint: Leaf.deep, white: true))
-                Button("Eject") { drives.eject(drive) }.buttonStyle(OnColorCapsule())
+                    .buttonStyle(CapsuleButton(tint: Leaf.fill))
+                Button("Eject") { drives.eject(drive) }.buttonStyle(CapsuleButton(neutral: true))
             case .offline:
-                Button("Reconnect") { drives.reconnect(drive) }.buttonStyle(CapsuleButton(tint: Leaf.deep))
+                Button("Reconnect") { drives.reconnect(drive) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
                 Button("Eject") { drives.eject(drive) }.buttonStyle(CapsuleButton(neutral: true))
             case .inUse:
                 Button("Eject anyway") { drives.eject(drive, force: true) }.buttonStyle(CapsuleButton(tint: Palette.coral))
                 Button("Open") { drives.reveal(drive) }.buttonStyle(CapsuleButton(neutral: true))
             case .stuck:
-                Button("Eject") { drives.eject(drive) }.buttonStyle(CapsuleButton(tint: Leaf.deep))
+                Button("Eject") { drives.eject(drive) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
                 Button("Open") { drives.reveal(drive) }.buttonStyle(CapsuleButton(neutral: true))
             case .ejecting:
                 EmptyView()
@@ -335,7 +312,7 @@ private struct DriveActions: View {
                 Button(action: edit) {
                     Image(systemName: "slider.horizontal.3").font(.system(size: 12, weight: .semibold)).frame(width: 30, height: 30)
                 }
-                .buttonStyle(RoundButton(onColor: vivid))
+                .buttonStyle(RoundButton())
                 .help("Edit \(drive.title)")
                 .accessibilityLabel("Edit \(drive.title)")
             }
@@ -359,7 +336,7 @@ private struct AddTile: View {
                         .frame(width: 44, height: 44)
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Leaf.fill.opacity(0.16)))
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Add a drive").font(.system(size: 20, weight: .bold, design: .rounded))
+                        Text("Add a drive").font(.system(size: 20, weight: .bold))
                         Text("Any folder on a server you can ssh into")
                             .font(.system(size: 12.5)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -369,7 +346,7 @@ private struct AddTile: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .hoverLift(1.01)
+            .hoverLift()
             if !drives.suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("From your SSH config").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
@@ -405,7 +382,7 @@ private struct SuggestionChips: View {
                         Button(host) { withAnimation(Motion.bouncy) { _ = drives.add(host: host) } }
                     }
                 } label: {
-                    Text("\(hosts.count - shown) more").font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    Text("\(hosts.count - shown) more").font(.system(size: 12.5, weight: .semibold))
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 11).frame(height: 28)
                         .background(Capsule().fill(Palette.well2))
@@ -427,13 +404,13 @@ private struct EmptyDrives: View {
         HStack(alignment: .top, spacing: 22) {
             IconTile(symbol: "externaldrive.fill.badge.wifi", tint: Palette.lime, size: 64)
             VStack(alignment: .leading, spacing: 8) {
-                Text("Mount a server's folder in Finder").font(.system(size: 22, weight: .bold, design: .rounded))
+                Text("Mount a server's folder in Finder").font(.system(size: 22, weight: .bold))
                 Text("A drive is a folder on a server you can ssh into, mounted so it shows up in Finder like a disk. It lives in ~/Drives, so Terminal and every app can use it too.")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 520, alignment: .leading)
                 HStack(alignment: .top, spacing: 10) {
-                    Button(action: add) { Label("Add drive", systemImage: "plus") }.buttonStyle(CapsuleButton(tint: Leaf.deep))
+                    Button(action: add) { Label("Add drive", systemImage: "plus") }.buttonStyle(CapsuleButton(tint: Leaf.fill))
                     if !drives.suggestions.isEmpty { SuggestionChips() }
                 }
                 .padding(.top, 8)
@@ -442,7 +419,7 @@ private struct EmptyDrives: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PaperSurface(tint: Palette.lime, radius: 22))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -501,7 +478,7 @@ private struct DriveEditor: View {
     var body: some View {
         if let drive = drives.config.drives.first(where: { $0.id == id }) {
             let state = DriveState(drive, drives.status(of: drive))
-            EditorPanel(module: .drives, symbol: "externaldrive.fill", caption: isNew ? "Add a drive" : "Edit drive",
+            EditorPanel(module: .drives, caption: isNew ? "Add a drive" : "Edit drive",
                         title: drive.title.isEmpty ? "New drive" : drive.title, done: close) {
                 Well("Server", padding: 14) {
                     field("Name", prompt: drive.host.isEmpty ? "Shown in Finder" : drive.host, text: text(\.name), focus: .name)
@@ -618,7 +595,7 @@ private struct DriveEditor: View {
             case .noHost, .off, .failed:
                 let ready = !drive.host.trimmingCharacters(in: .whitespaces).isEmpty
                 Button { drives.mount(drive, reveal: true) } label: { Text(state == .failed ? "Try again" : "Mount").frame(maxWidth: .infinity) }
-                    .buttonStyle(CapsuleButton(tint: Leaf.deep))
+                    .buttonStyle(CapsuleButton(tint: Leaf.fill))
                     .disabled(!ready)
                     .opacity(ready ? 1 : 0.45)
             case .connecting:
@@ -628,7 +605,7 @@ private struct DriveEditor: View {
                 Button { drives.eject(drive, force: state == .inUse) } label: {
                     Text(state == .ejecting ? "Ejecting…" : state == .inUse ? "Eject anyway" : "Eject").frame(maxWidth: .infinity)
                 }
-                .buttonStyle(CapsuleButton(tint: state == .inUse ? Palette.coral : Leaf.deep, neutral: state != .inUse))
+                .buttonStyle(CapsuleButton(tint: state == .inUse ? Palette.coral : Leaf.fill, neutral: state != .inUse))
                 .disabled(state == .ejecting)
             }
             RemoveButton(title: "Remove drive") { remove(drive) }
@@ -640,7 +617,6 @@ private struct DriveEditor: View {
 
 private struct EditorPanel<Content: View, Footer: View>: View {
     let module: Module
-    let symbol: String
     let caption: String
     let title: String
     let done: () -> Void
@@ -648,22 +624,21 @@ private struct EditorPanel<Content: View, Footer: View>: View {
     @ViewBuilder var footer: Footer
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(caption).font(.system(size: 11.5, weight: .semibold)).opacity(0.85)
-                    Text(title).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(1)
+                    Text(caption).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Button("Done", action: done)
-                    .buttonStyle(CapsuleButton(tint: module.tint.mixed(with: .black, 0.3), white: true))
+                    .buttonStyle(CapsuleButton(tint: module.tint))
                     .keyboardShortcut(.cancelAction)
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 66)
-            .background(VividSurface(colors: module.fill, symbol: symbol, radius: 0, glow: false))
+            .padding(.horizontal, 14)
+            .frame(height: 54)
+            .overlay(alignment: .bottom) { Rectangle().fill(Palette.stroke).frame(height: 1) }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) { content }
                     .padding(14)
@@ -676,7 +651,7 @@ private struct EditorPanel<Content: View, Footer: View>: View {
                 .overlay(alignment: .top) { Rectangle().fill(Palette.stroke).frame(height: 1) }
         }
         .clipShape(shape)
-        .background(PaperSurface(tint: module.tint, radius: 22))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -740,12 +715,12 @@ private struct RemoveButton: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "trash").font(.system(size: 12.5, weight: .semibold))
-                if armed.value { Text("Remove?").font(.system(size: 13, weight: .semibold, design: .rounded)).fixedSize() }
+                if armed.value { Text("Remove?").font(.system(size: 13, weight: .semibold)).fixedSize() }
             }
             .foregroundStyle(armed.value ? Color.white : Ink.coral)
             .padding(.horizontal, armed.value ? 12 : 0)
             .frame(minWidth: 30, minHeight: 30)
-            .background(Capsule().fill(armed.value ? AnyShapeStyle(Palette.coral.gradient) : AnyShapeStyle(Palette.coral.opacity(0.14))))
+            .background(Capsule().fill(armed.value ? Palette.coral : Palette.coral.opacity(0.14)))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -760,7 +735,7 @@ private struct SoftCapsule: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+            .font(.system(size: 12.5, weight: .semibold))
             .foregroundStyle(ink)
             .padding(.horizontal, 11)
             .frame(height: 28)
@@ -772,31 +747,13 @@ private struct SoftCapsule: ButtonStyle {
     }
 }
 
-private struct OnColorCapsule: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14)
-            .frame(height: 30)
-            .background(Capsule().fill(.white.opacity(0.22)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
-            .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
-    }
-}
-
 private struct RoundButton: ButtonStyle {
-    var onColor = false
-
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(onColor ? Color.white : Color.primary)
-            .background(Circle().fill(onColor ? Color.white.opacity(0.22) : Palette.well2))
+            .foregroundStyle(Color.primary)
+            .background(Circle().fill(Palette.well2))
             .contentShape(Circle())
-            .scaleEffect(configuration.isPressed ? 0.92 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 

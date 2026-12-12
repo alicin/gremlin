@@ -54,7 +54,7 @@ struct ScrollingScreen: View {
     private var explainer: some View {
         Well(padding: 16) {
             HStack(spacing: 12) {
-                IconTile(symbol: "info.circle.fill", tint: Palette.slate, size: 30)
+                IconTile(symbol: "info.circle.fill", size: 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text("macOS has one direction for everything").font(.system(size: 13.5, weight: .semibold))
                     Text("Its Natural scrolling setting is \(scrolling.macNatural ? "on" : "off"), for every mouse and trackpad. Gremlin flips the scrolling of any device you set the other way.")
@@ -79,14 +79,14 @@ private struct ScrollDeviceCard: View {
             let active = scrolling.lastScrolled[device.key].map { context.date.timeIntervalSince($0) < 3 } ?? false
             Well(padding: 18, fill: true) {
                 HStack(alignment: .top) {
-                    IconTile(symbol: device.symbol, tint: connected ? Palette.tangerine : Palette.slate, size: 46)
+                    IconTile(symbol: device.symbol, tint: connected ? Palette.tangerine : nil, size: 46)
                     Spacer()
                     ToggleSwitch(isOn: natural, tint: Palette.tangerine, label: "Natural scrolling on \(device.title)") {
                         scrolling.setNatural(!natural, for: device)
                     }
                 }
                 Text(device.title)
-                    .font(.system(size: 17, weight: .bold, design: .rounded))
+                    .font(.system(size: 17, weight: .bold))
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)

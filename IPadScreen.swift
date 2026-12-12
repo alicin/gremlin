@@ -71,7 +71,7 @@ private struct PadHero: View {
                 .frame(maxWidth: 320)
                 .padding(.horizontal, 8)
             VStack(spacing: 5) {
-                Text(ipad.name).font(.system(size: 26, weight: .bold, design: .rounded)).lineLimit(1).minimumScaleFactor(0.7)
+                Text(ipad.name).font(.system(size: 26, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7)
                 // Refreshes "seen 5 minutes ago" while the screen is open.
                 TimelineView(.periodic(from: .now, by: 30)) { _ in
                     HStack(spacing: 6) {
@@ -90,14 +90,8 @@ private struct PadHero: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZStack(alignment: .bottomTrailing) {
-                PaperSurface(tint: Palette.teal, radius: 18)
-                DevicesParts.Watermark(symbol: "ipad.landscape", tint: Palette.teal, size: 150, opacity: 0.06)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
-        }
-        .animation(Motion.bouncy, value: ipad.state)
+        .background(CardSurface(tint: ipad.state == .connected ? Palette.teal : nil, radius: 18))
+        .animation(Motion.snappy, value: ipad.state)
     }
 
     @ViewBuilder private var button: some View {
@@ -115,7 +109,7 @@ private struct PadHero: View {
                 DevicesParts.Spinner(tint: Ink.teal)
                 Text(ipad.state == .connecting ? "Connecting" : "Disconnecting")
             }
-            .font(.system(size: 14, weight: .semibold, design: .rounded))
+            .font(.system(size: 14, weight: .semibold))
             .foregroundStyle(Ink.teal)
             .frame(minWidth: 130)
             .padding(.horizontal, 18)
@@ -134,12 +128,7 @@ private struct PadDrawing: View {
         let connected = state == .connected
         ZStack {
             RoundedRectangle(cornerRadius: 28, style: .continuous)
-                .fill(LinearGradient(colors: away ? Module.restart.fill : Module.ipad.fill, startPoint: .topLeading, endPoint: .bottomTrailing))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 28, style: .continuous)
-                        .strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-                }
-                .shadow(color: (away ? Palette.slate : Palette.teal).opacity(0.35), radius: 16, y: 8)
+                .fill(away ? Palette.slate : Palette.teal)
             RoundedRectangle(cornerRadius: 17, style: .continuous)
                 .fill(connected ? AnyShapeStyle(Palette.page) : AnyShapeStyle(.white.opacity(0.18)))
                 .overlay { if connected { MiniDesktop().padding(12) } }
@@ -185,11 +174,10 @@ private struct MiniDesktop: View {
             .fill(Palette.card)
             .overlay(alignment: .top) {
                 UnevenRoundedRectangle(topLeadingRadius: 7, topTrailingRadius: 7, style: .continuous)
-                    .fill(tint.gradient)
+                    .fill(tint)
                     .frame(height: 12)
             }
             .overlay { RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 1) }
-            .shadow(color: Palette.shadow, radius: 5, y: 2)
     }
 }
 
@@ -198,8 +186,8 @@ private struct Unavailable: View {
         Well(padding: 32, fill: true) {
             VStack(spacing: 14) {
                 Spacer(minLength: 0)
-                IconTile(symbol: "ipad.landscape", tint: Palette.slate, size: 64)
-                Text("Sidecar isn't available").font(.system(size: 20, weight: .bold, design: .rounded))
+                IconTile(symbol: "ipad.landscape", size: 64)
+                Text("Sidecar isn't available").font(.system(size: 20, weight: .bold))
                 Text("Gremlin uses the same private calls as the Displays menu in Control Center. This version of macOS doesn't have them, so the iPad stays out of the way instead of misbehaving.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)

@@ -45,18 +45,13 @@ private struct WatchToggle: View {
     var body: some View {
         let on = model.watcher.isOn
         HStack(spacing: 10) {
-            Text(on ? "Watching" : "Not watching").font(.system(size: 13, weight: .semibold, design: .rounded))
+            Text(on ? "Watching" : "Not watching").font(.system(size: 12, weight: .medium))
                 .contentTransition(.opacity)
             ToggleSwitch(isOn: on, tint: Palette.good, label: "Universal Control watcher") {
                 model.perform(.setSwitch(AppSwitch.universalControlWatcher, !on))
             }
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 14)
-        .padding(.trailing, 5)
-        .frame(height: 34)
-        .background(Capsule().fill(.white.opacity(0.2)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
+        .foregroundStyle(.secondary)
         .animation(Motion.snappy, value: on)
     }
 }
@@ -80,7 +75,7 @@ private struct StatusPanel: View {
                     Pulse(color: watcher.tone.color, live: watcher.isOn && watcher.tone == .good)
                         .padding(.top, 1)
                     Text(watcher.isOn ? watcher.status : "The watcher is off")
-                        .font(.system(size: 21, weight: .bold, design: .rounded))
+                        .font(.system(size: 21, weight: .bold))
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 Text(watcher.detail)
@@ -99,13 +94,7 @@ private struct StatusPanel: View {
         }
         .padding(22)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            ZStack(alignment: .bottomTrailing) {
-                PaperSurface(tint: Palette.grape, radius: 18)
-                DevicesParts.Watermark(symbol: "macbook.and.ipad", tint: Palette.grape, size: 150, opacity: 0.06)
-            }
-            .clipShape(shape)
-        }
+        .background(CardSurface(radius: 18))
         .animation(Motion.snappy, value: watcher)
     }
 }
@@ -209,10 +198,7 @@ private struct Node: View {
                         shape.fill(Palette.grape.opacity(0.08))
                             .overlay { shape.strokeBorder(Palette.grape.opacity(0.45), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])) }
                     } else {
-                        shape.fill(LinearGradient(colors: device.health == .off ? Module.restart.fill : Module.universalControl.fill,
-                                                  startPoint: .topLeading, endPoint: .bottomTrailing))
-                            .overlay { shape.strokeBorder(.white.opacity(0.3), lineWidth: 0.75) }
-                            .shadow(color: (device.health == .off ? Palette.slate : Palette.grape).opacity(0.35), radius: 10, y: 5)
+                        shape.fill(device.health == .off ? Palette.slate : Palette.grape)
                     }
                 }
                 .overlay(alignment: .topTrailing) {
@@ -227,7 +213,7 @@ private struct Node: View {
                     }
                 }
             VStack(spacing: 1) {
-                Text(device.name).font(.system(size: 13.5, weight: .semibold, design: .rounded))
+                Text(device.name).font(.system(size: 13.5, weight: .semibold))
                 Text(device.detail).font(.system(size: 11.5)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
@@ -256,7 +242,6 @@ private struct Wire: View {
                 }
                 if let phase, active, !dashed {
                     Circle().fill(Palette.good).frame(width: 9, height: 9)
-                        .shadow(color: Palette.good.opacity(0.8), radius: 4)
                         .offset(x: (g.size.width - 9) * phase)
                 }
             }

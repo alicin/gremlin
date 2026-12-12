@@ -94,7 +94,7 @@ struct SettingsScreen: View {
             VStack(spacing: 7) {
                 ForEach(Self.anywhere, id: \.0) { shortcut($0.0, $0.1) }
                 HStack {
-                    Text("With Gremlin open").font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.tertiary)
+                    Text("With Gremlin open").font(.system(size: 12, weight: .semibold)).foregroundStyle(.tertiary)
                     Spacer()
                 }
                 .padding(.top, 6)
@@ -108,7 +108,7 @@ struct SettingsScreen: View {
             HStack(spacing: 12) {
                 AppIconView(size: 46).shadow(color: Palette.indigo.opacity(0.3), radius: 4, y: 2)
                 VStack(alignment: .leading, spacing: 1) {
-                    Text("Gremlin").font(.system(size: 17, weight: .bold, design: .rounded))
+                    Text("Gremlin").font(.system(size: 17, weight: .bold))
                     Text("Version \(version)").font(.system(size: 12)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 8)

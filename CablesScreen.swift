@@ -136,10 +136,10 @@ private struct DetailHeader: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
-            IconTile(symbol: story.symbol, tint: story.connected ? Palette.emerald : Palette.slate, size: 52)
+            IconTile(symbol: story.symbol, tint: story.connected ? Palette.emerald : nil, size: 52)
             VStack(alignment: .leading, spacing: 3) {
                 Text(story.connected ? story.name : "Nothing in \(story.port.title)")
-                    .font(.system(size: 21, weight: .bold, design: .rounded))
+                    .font(.system(size: 21, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
                 Text(subtitle).font(.system(size: 12.5)).foregroundStyle(.secondary).lineLimit(1)
@@ -189,7 +189,7 @@ private struct InsightRow: View {
                 .font(.system(size: 12, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 26, height: 26)
-                .background(Circle().fill(tint.gradient))
+                .background(Circle().fill(tint))
             VStack(alignment: .leading, spacing: 2) {
                 Text(insight.title).font(.system(size: 13.5, weight: .semibold))
                 Text(insight.detail).font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
@@ -241,7 +241,7 @@ private struct ChainTile: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Text(link.caption.uppercased())
-                    .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                    .font(.system(size: 9.5, weight: .bold))
                     .tracking(0.5)
                     .foregroundStyle(.tertiary)
                     .lineLimit(1)
@@ -290,7 +290,7 @@ private struct Tile<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 7) {
                 Image(systemName: symbol).font(.system(size: 12, weight: .bold)).foregroundStyle(Ink.emerald)
-                Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
             }
             content
@@ -309,7 +309,7 @@ private struct Tag: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+            .font(.system(size: 11.5, weight: .semibold))
             .foregroundStyle(quiet ? AnyShapeStyle(.secondary) : AnyShapeStyle(Ink.emerald))
             .padding(.horizontal, 8)
             .frame(height: 22)
@@ -353,7 +353,7 @@ private struct PowerTile: View {
             HStack(alignment: .center, spacing: 14) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(live.map(Units.watts) ?? contract.map { Units.watts($0.milliwatts) } ?? "—")
-                        .font(.system(size: 30, weight: .bold, design: .rounded))
+                        .font(.system(size: 30, weight: .bold))
                         .contentTransition(.numericText())
                         .animation(Motion.snappy, value: live)
                     Text(caption(live: live, contract: contract)).font(.system(size: 12)).foregroundStyle(.secondary)
@@ -406,20 +406,20 @@ private struct OptionBar: View {
     var body: some View {
         HStack(spacing: 10) {
             Text(option.title + (option.fixed ? "" : " PPS"))
-                .font(.system(size: 11.5, weight: winning ? .semibold : .regular, design: .rounded))
+                .font(.system(size: 11.5, weight: winning ? .semibold : .regular))
                 .foregroundStyle(winning ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
                 .frame(width: 96, alignment: .leading)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.primary.opacity(0.07))
                     Capsule()
-                        .fill(winning ? AnyShapeStyle(Palette.emerald.gradient) : overCable ? AnyShapeStyle(Palette.warn.opacity(0.45)) : AnyShapeStyle(Color.secondary.opacity(0.3)))
+                        .fill(winning ? AnyShapeStyle(Palette.emerald) : overCable ? AnyShapeStyle(Palette.warn.opacity(0.45)) : AnyShapeStyle(Color.secondary.opacity(0.3)))
                         .frame(width: Swift.max(8, g.size.width * CGFloat(option.milliwatts) / CGFloat(Swift.max(1, max))))
                 }
             }
             .frame(height: 8)
             Text(Units.watts(option.milliwatts))
-                .font(.system(size: 11.5, weight: winning ? .bold : .medium, design: .rounded))
+                .font(.system(size: 11.5, weight: winning ? .bold : .medium))
                 .foregroundStyle(winning ? AnyShapeStyle(Ink.emerald) : AnyShapeStyle(.secondary))
                 .frame(width: 44, alignment: .trailing)
             Image(systemName: "checkmark.circle.fill")
@@ -462,7 +462,7 @@ private struct DataTile: View {
         Tile(title: "Data", symbol: "arrow.left.arrow.right", facts: story.thunderboltFacts + story.usbFacts) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(now.map { Units.rate($0.bitsPerSecond) } ?? "—")
-                    .font(.system(size: 30, weight: .bold, design: .rounded))
+                    .font(.system(size: 30, weight: .bold))
                 Text(now?.title.components(separatedBy: " · ").first.map { "\($0) link, right now" } ?? "No data link")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
             }
@@ -471,7 +471,7 @@ private struct DataTile: View {
                     HStack(spacing: 10) {
                         Text(bar.label).font(.system(size: 11.5)).foregroundStyle(.secondary).frame(width: 74, alignment: .leading)
                         ProgressBar(progress: bar.bitsPerSecond / top, tint: bar.tint, height: 8)
-                        Text(bar.note).font(.system(size: 11.5, weight: .medium, design: .rounded)).foregroundStyle(.secondary)
+                        Text(bar.note).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
                             .frame(width: 70, alignment: .trailing)
                     }
                 }
@@ -544,7 +544,7 @@ private struct DevicesTile: View {
                         Spacer(minLength: 6)
                         if let speed = device.linkBitsPerSecond {
                             Text(Units.rate(speed))
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                                .font(.system(size: 11, weight: .semibold))
                                 .foregroundStyle(device == slow ? AnyShapeStyle(Ink.amber) : AnyShapeStyle(.secondary))
                                 .padding(.horizontal, 7)
                                 .frame(height: 20)
@@ -617,7 +617,7 @@ private struct Technical: View {
             ForEach(sections, id: \.0) { section in
                 VStack(alignment: .leading, spacing: 8) {
                     Label(section.0, systemImage: section.1)
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(.secondary)
                     FactTable(facts: section.2)
                 }

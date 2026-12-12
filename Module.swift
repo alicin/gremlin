@@ -90,15 +90,6 @@ enum Module: String, CaseIterable, Identifiable {
         }
     }
 
-    /// The vivid fill for the module's widgets and its page header band.
-    var fill: [Color] {
-        switch self {
-        case .keepAwake: [Color(hex: 0xFFC233), Color(hex: 0xFF9F0A), Color(hex: 0xF27A0C)]
-        case .settings: [Palette.indigoLift, Palette.indigo, Palette.indigoDeep]
-        default: [tint.mixed(with: .white, 0.2), tint, tint.mixed(with: .black, 0.16)]
-        }
-    }
-
     var group: Group {
         switch self {
         case .meetings, .tools: .capture

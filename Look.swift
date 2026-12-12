@@ -1,8 +1,9 @@
 import AppKit
 import SwiftUI
 
-// The look shared by the Gremlin popover and the shelf: Gremlin's holographic paw on deep indigo, a vivid color
-// per module, and bento-style tiles. The link picker and the call prompts keep their own glass look in Glass.swift.
+// The look shared by the Gremlin popover and the shelf: neutral cards on glass, and a color per module that a card
+// only takes on while its thing is on or needs a look. The link picker and the call prompts keep their own glass
+// look in Glass.swift.
 
 extension Color {
     init(hex: UInt32, opacity: Double = 1) {
@@ -42,37 +43,38 @@ enum Palette {
     static let holoAngular = AngularGradient(colors: [holoMint, holoLemon, holoPeach, holoPink, holoLilac, holoSky, holoMint],
                                              center: .center)
 
-    static let accent = Color(hex: 0x9B6BFF)
-    static let accentTop = Color(hex: 0xB896FF)
-    static let accentGradient = LinearGradient(colors: [accentTop, accent], startPoint: .top, endPoint: .bottom)
+    static let accent = Color(hex: 0x6C62E0)
+    static let accentTop = Color(hex: 0x8A81EC)
+    static let accentGradient = LinearGradient(colors: [accent, accent], startPoint: .top, endPoint: .bottom)
 
-    static let coral = Color(hex: 0xFF5E57)
-    static let amber = Color(hex: 0xFFB020)
-    static let lime = Color(hex: 0x7ED321)
-    static let mint = Color(hex: 0x22C493)
-    static let teal = Color(hex: 0x16BCC8)
-    static let sky = Color(hex: 0x3A9BFF)
-    static let iris = Color(hex: 0x7F6BFA)
-    static let grape = Color(hex: 0xB45CF0)
-    static let pink = Color(hex: 0xFF5FA2)
-    static let tangerine = Color(hex: 0xFF7A2F)
-    static let ocean = Color(hex: 0x2563EB)
-    static let emerald = Color(hex: 0x1FAA59)
-    static let slate = Color(hex: 0x5E7A8C)
+    static let coral = Color(hex: 0xE5604D)
+    static let amber = Color(hex: 0xE0900A)
+    static let lime = Color(hex: 0x76A32C)
+    static let mint = Color(hex: 0x2BA487)
+    static let teal = Color(hex: 0x2499AE)
+    static let sky = Color(hex: 0x3D8BE8)
+    static let iris = Color(hex: 0x6C62E0)
+    static let grape = Color(hex: 0x9A5BCF)
+    static let pink = Color(hex: 0xDB4F88)
+    static let tangerine = Color(hex: 0xE67A30)
+    static let ocean = Color(hex: 0x2F6DD3)
+    static let emerald = Color(hex: 0x2F9D5C)
+    static let slate = Color(hex: 0x737A86)
 
     static let good = Color(hex: 0x34C759)
-    static let busy = Color(hex: 0x3A9BFF)
+    static let busy = Color(hex: 0x3D8BE8)
     static let warn = Color(hex: 0xFF9F0A)
     static let bad = Color(hex: 0xFF453A)
 
-    // Solid surfaces rather than `.primary.opacity`, so vibrancy can't gray them out.
-    static let window = Color.dynamic(light: NSColor(hex: 0xF7F6FC), dark: NSColor(hex: 0x15112C))
-    static let card = Color.dynamic(light: NSColor(white: 1, alpha: 0.86), dark: NSColor(hex: 0x241D4A, alpha: 0.9))
-    static let page = Color.dynamic(light: NSColor(white: 1, alpha: 0.95), dark: NSColor(hex: 0x1D173E, alpha: 0.97))
-    static let well = Color.dynamic(light: NSColor(hex: 0xF4F2FB), dark: NSColor(hex: 0x29224F))
-    static let well2 = Color.dynamic(light: NSColor(hex: 0xE9E5F6), dark: NSColor(hex: 0x352D63))
-    static let stroke = Color.dynamic(light: NSColor(white: 0, alpha: 0.06), dark: NSColor(white: 1, alpha: 0.08))
-    static let shadow = Color.dynamic(light: NSColor(hex: 0x3A2A80, alpha: 0.10), dark: NSColor(white: 0, alpha: 0.32))
+    /// Laid over the blur of what's behind the popover.
+    static let window = Color.dynamic(light: NSColor(hex: 0xF4F4F7, alpha: 0.78), dark: NSColor(hex: 0x1E1E24, alpha: 0.78))
+    static let card = Color.dynamic(light: NSColor(white: 1, alpha: 0.78), dark: NSColor(white: 1, alpha: 0.09))
+    /// A raised piece inside a well or a card.
+    static let page = Color.dynamic(light: NSColor(white: 1, alpha: 0.92), dark: NSColor(white: 1, alpha: 0.13))
+    static let well = Color.dynamic(light: NSColor(white: 1, alpha: 0.5), dark: NSColor(white: 1, alpha: 0.055))
+    static let well2 = Color.dynamic(light: NSColor(white: 0, alpha: 0.07), dark: NSColor(white: 1, alpha: 0.13))
+    static let stroke = Color.dynamic(light: NSColor(white: 0, alpha: 0.07), dark: NSColor(white: 1, alpha: 0.1))
+    static let shadow = Color.dynamic(light: NSColor(white: 0, alpha: 0.05), dark: NSColor(white: 0, alpha: 0.2))
 }
 
 /// Module colors as text: darker in Light Mode so small labels stay readable on white.
@@ -94,9 +96,9 @@ enum Ink {
 
 enum Motion {
     static var reduced: Bool { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
-    static var snappy: Animation { reduced ? .easeOut(duration: 0.1) : .spring(response: 0.3, dampingFraction: 0.84) }
-    static var bouncy: Animation { reduced ? .easeOut(duration: 0.1) : .spring(response: 0.42, dampingFraction: 0.68) }
-    static var zoom: Animation { reduced ? .easeOut(duration: 0.12) : .spring(response: 0.5, dampingFraction: 0.84) }
+    static var snappy: Animation { .easeOut(duration: reduced ? 0.1 : 0.18) }
+    static var bouncy: Animation { snappy }
+    static var zoom: Animation { .easeOut(duration: reduced ? 0.12 : 0.24) }
 }
 
 /// View state that lives as long as the view. `@State` is a macro in this SDK, which the Command Line Tools can't expand.
@@ -107,74 +109,17 @@ enum Motion {
 
 // MARK: - Surfaces
 
-/// A module's own fill, for its widgets, cards and page header band.
-struct VividSurface: View {
-    let colors: [Color]
-    var symbol: String? = nil
-    var radius: CGFloat = 24
-    var glow = true
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        GeometryReader { g in
-            let s = min(g.size.width, g.size.height)
-            let m = max(s * 0.66, min(g.size.width * 0.15, 170))
-            ZStack {
-                LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing)
-                RadialGradient(colors: [.white.opacity(0.26), .clear], center: .topLeading, startRadius: 0, endRadius: s * 1.1)
-                if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: m, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.08))
-                        .rotationEffect(.degrees(-14))
-                        .position(x: g.size.width - m * 0.3, y: g.size.height - m * 0.22)
-                }
-            }
-        }
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.5), .white.opacity(0.06)], startPoint: .top, endPoint: .bottom),
-                               lineWidth: radius > 0 ? 1 : 0)
-        }
-        .shadow(color: glow ? colors[1].opacity(0.32) : .clear, radius: 14, y: 7)
-    }
-}
-
-/// A tinted card that sits between the vivid ones.
-struct PaperSurface: View {
-    var tint: Color = Palette.accent
-    var radius: CGFloat = 24
+/// The card everything sits on: neutral, or washed in a color while its thing is on or needs a look.
+struct CardSurface: View {
+    var tint: Color?
+    var radius: CGFloat = 18
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         shape.fill(Palette.card)
-            .overlay {
-                shape.fill(LinearGradient(colors: [tint.opacity(0.17), tint.opacity(0.04), .clear], startPoint: .topLeading, endPoint: .bottomTrailing))
-            }
-            .overlay { shape.strokeBorder(Palette.stroke, lineWidth: 1) }
-            .shadow(color: Palette.shadow, radius: 12, y: 6)
-    }
-}
-
-/// Gremlin's own surface: indigo with a holographic bloom, like the app icon.
-struct BrandSurface: View {
-    var radius: CGFloat = 24
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
-        GeometryReader { g in
-            ZStack {
-                LinearGradient(colors: [Palette.indigoLift, Palette.indigoDeep], startPoint: .top, endPoint: .bottom)
-                Circle().fill(Palette.holoAngular).frame(width: g.size.width * 0.9, height: g.size.width * 0.9)
-                    .blur(radius: 34).opacity(0.38)
-                    .position(x: g.size.width * 0.78, y: g.size.height * 0.2)
-            }
-        }
-        .clipShape(shape)
-        .overlay {
-            shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.32), .white.opacity(0.04)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
-        }
-        .shadow(color: Palette.indigo.opacity(0.4), radius: 14, y: 7)
+            .overlay { if let tint { shape.fill(tint.opacity(scheme == .dark ? 0.26 : 0.16)) } }
+            .overlay { shape.strokeBorder(Palette.stroke, lineWidth: 0.5) }
     }
 }
 
@@ -198,40 +143,36 @@ struct Well<Content: View>: View {
         VStack(alignment: .leading, spacing: 12) {
             if let title {
                 HStack {
-                    Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     Spacer()
-                    if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(.tertiary) }
+                    if let trailing { Text(trailing).font(.system(size: 12)).foregroundStyle(.secondary) }
                 }
             }
             content
         }
         .padding(padding)
         .frame(maxWidth: .infinity, maxHeight: fill ? .infinity : nil, alignment: .topLeading)
-        .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(Palette.well))
+        .background {
+            let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+            shape.fill(Palette.well).overlay { shape.strokeBorder(Palette.stroke, lineWidth: 0.5) }
+        }
     }
 }
 
 // MARK: - Pieces
 
-/// A rounded square in a module's color with a white symbol.
+/// A symbol in a circle: white on a module's color, or plain on gray without one.
 struct IconTile: View {
     let symbol: String
-    let tint: Color
+    var tint: Color?
     var size: CGFloat = 30
 
     var body: some View {
         Image(systemName: symbol)
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(.white)
+            .font(.system(size: size * 0.46, weight: .semibold))
+            .foregroundStyle(tint == nil ? Color.primary : Color.white)
             .frame(width: size, height: size)
-            .background {
-                RoundedRectangle(cornerRadius: size * 0.27, style: .continuous)
-                    .fill(tint.gradient)
-                    .overlay {
-                        RoundedRectangle(cornerRadius: size * 0.27, style: .continuous).strokeBorder(.white.opacity(0.22), lineWidth: 0.5)
-                    }
-                    .shadow(color: tint.opacity(0.35), radius: 3, y: 1.5)
-            }
+            .background(Circle().fill(tint ?? Palette.well2))
     }
 }
 
@@ -269,7 +210,7 @@ struct Keycap: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: small ? 5 : 7, style: .continuous)
         Text(text)
-            .font(.system(size: small ? 11 : 13.5, weight: .medium, design: .rounded))
+            .font(.system(size: small ? 11 : 13.5, weight: .medium))
             .foregroundStyle(onColor ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
             .frame(minWidth: small ? 20 : 28, minHeight: small ? 20 : 28)
             .padding(.horizontal, small ? 4 : 6)
@@ -277,7 +218,7 @@ struct Keycap: View {
                 if onColor {
                     shape.fill(.white.opacity(0.22))
                 } else {
-                    shape.fill(Color.dynamic(light: .white, dark: NSColor(hex: 0x2C2558)))
+                    shape.fill(Color.dynamic(light: .white, dark: NSColor(hex: 0x3A3A40)))
                         .shadow(color: .black.opacity(0.22), radius: 0, y: small ? 1 : 1.5)
                         .shadow(color: .black.opacity(0.1), radius: 2, y: 1)
                 }
@@ -293,7 +234,7 @@ struct ShortcutCap: View {
 
     var body: some View {
         Text(keys)
-            .font(.system(size: 11, weight: .semibold, design: .rounded))
+            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(onColor ? AnyShapeStyle(.white.opacity(0.92)) : AnyShapeStyle(.secondary))
             .padding(.horizontal, 6)
             .frame(height: 20)
@@ -317,30 +258,22 @@ struct Chip: View {
     }
 }
 
-/// A capsule button: filled in a color, `soft` for a tinted fill, `white` for use on a vivid fill, `neutral` for a quiet one.
+/// A capsule button: filled in a color, `soft` for a tinted fill, `neutral` for a quiet one.
 struct CapsuleButton: ButtonStyle {
     var tint: Color = Palette.accent
     var soft = false
-    var white = false
     var neutral = false
     var big = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.system(size: big ? 14 : 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(neutral ? Color.primary : white ? tint : soft ? tint.mixed(with: .black, 0.08) : .white)
-            .padding(.horizontal, big ? 18 : 14)
-            .frame(height: big ? 36 : 30)
-            .background {
-                if neutral { Capsule().fill(Palette.well2) }
-                else if white { Capsule().fill(.white) }
-                else if soft { Capsule().fill(tint.opacity(0.16)) }
-                else { Capsule().fill(LinearGradient(colors: [tint.mixed(with: .white, 0.12), tint.mixed(with: .black, 0.06)], startPoint: .top, endPoint: .bottom)) }
-            }
+            .font(.system(size: big ? 13.5 : 12.5, weight: .semibold))
+            .foregroundStyle(neutral ? Color.primary : soft ? tint.mixed(with: .black, 0.08) : .white)
+            .padding(.horizontal, big ? 16 : 12)
+            .frame(height: big ? 32 : 26)
+            .background(Capsule().fill(neutral ? Palette.well2 : soft ? tint.opacity(0.16) : tint))
             .contentShape(Capsule())
-            .scaleEffect(configuration.isPressed ? 0.95 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(Motion.snappy, value: configuration.isPressed)
+            .opacity(configuration.isPressed ? 0.7 : 1)
     }
 }
 
@@ -353,15 +286,15 @@ struct ToggleSwitch: View {
     let action: () -> Void
 
     var body: some View {
-        let w: CGFloat = small ? 32 : 40, h: CGFloat = small ? 19 : 24
+        let w: CGFloat = small ? 28 : 36, h: CGFloat = small ? 17 : 21
         Button(action: action) {
             ZStack(alignment: isOn ? .trailing : .leading) {
-                Capsule().fill(isOn ? AnyShapeStyle(tint.gradient) : AnyShapeStyle(Color.primary.opacity(0.14)))
-                Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                Capsule().fill(isOn ? tint : Color.primary.opacity(0.14))
+                Circle().fill(.white).padding(2).shadow(color: .black.opacity(0.2), radius: 1, y: 0.5)
             }
             .frame(width: w, height: h)
             .contentShape(Capsule())
-            .animation(Motion.bouncy, value: isOn)
+            .animation(Motion.snappy, value: isOn)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(label)
@@ -399,7 +332,7 @@ struct ProgressBar: View {
         GeometryReader { g in
             ZStack(alignment: .leading) {
                 Capsule().fill(track)
-                Capsule().fill(tint.gradient).frame(width: max(height, g.size.width * min(1, max(0, progress))))
+                Capsule().fill(tint).frame(width: max(height, g.size.width * min(1, max(0, progress))))
             }
         }
         .frame(height: height)
@@ -446,18 +379,17 @@ struct LiveDot: View {
 }
 
 extension View {
-    /// A slight lift under the pointer.
-    func hoverLift(_ scale: CGFloat = 1.015) -> some View { modifier(HoverLift(scale: scale)) }
+    /// A slight change under the pointer.
+    func hoverLift() -> some View { modifier(HoverLift()) }
 }
 
 private struct HoverLift: ViewModifier {
-    let scale: CGFloat
     @StateObject private var hovering = Box(false)
+    @Environment(\.colorScheme) private var scheme
 
     func body(content: Content) -> some View {
         content
-            .scaleEffect(hovering.value ? scale : 1)
-            .animation(Motion.snappy, value: hovering.value)
+            .brightness(hovering.value ? (scheme == .dark ? 0.05 : -0.03) : 0)
             .onHover { hovering.value = $0 }
     }
 }
@@ -475,10 +407,10 @@ struct Avatar: View {
 
     var body: some View {
         Text(String(name.prefix(1)).uppercased())
-            .font(.system(size: size * 0.46, weight: .bold, design: .rounded))
+            .font(.system(size: size * 0.46, weight: .semibold))
             .foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(Self.color(for: name).gradient))
+            .background(Circle().fill(Self.color(for: name)))
             .overlay(Circle().strokeBorder(Palette.page, lineWidth: 1.5))
     }
 }

@@ -45,7 +45,7 @@ private struct AwakeMain: View {
                 VStack(alignment: .leading, spacing: 16) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(awake ? "Staying awake" : "Sleeping as usual")
-                            .font(.system(size: 32, weight: .bold, design: .rounded))
+                            .font(.system(size: 32, weight: .bold))
                             .contentTransition(.opacity)
                         Text(awake ? "The Mac and the display stay awake" : "The Mac sleeps when it normally would")
                             .font(.system(size: 14))
@@ -69,14 +69,13 @@ private struct AwakeMain: View {
                 let on = index == model.awakeStop
                 Button { pick(index) } label: {
                     Text(MenuModel.awakeStops[index])
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .font(.system(size: 13, weight: on ? .semibold : .regular))
                         .frame(maxWidth: .infinity)
-                        .frame(height: 36)
+                        .frame(height: 30)
                         .background {
                             if on {
-                                Capsule().fill(LinearGradient(colors: Module.keepAwake.fill, startPoint: .top, endPoint: .bottom))
-                                    .shadow(color: Palette.amber.opacity(0.35), radius: 6, y: 2)
+                                Capsule().fill(Palette.page)
+                                    .shadow(color: .black.opacity(0.12), radius: 1, y: 0.5)
                                     .matchedGeometryEffect(id: "stop", in: stops)
                             }
                         }
@@ -87,7 +86,7 @@ private struct AwakeMain: View {
                 .accessibilityAddTraits(on ? .isSelected : [])
             }
         }
-        .padding(4)
+        .padding(3)
         .background(Capsule().fill(Palette.well2))
     }
 
@@ -140,7 +139,7 @@ private struct AppIcon: View {
         if let icon = NSWorkspace.shared.runningApplications.first(where: { $0.localizedName == name })?.icon {
             Image(nsImage: icon).resizable().interpolation(.high).frame(width: 30, height: 30)
         } else {
-            IconTile(symbol: "app.dashed", tint: Palette.slate, size: 30)
+            IconTile(symbol: "app.dashed", size: 30)
         }
     }
 }

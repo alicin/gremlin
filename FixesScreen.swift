@@ -15,7 +15,7 @@ struct FixesScreen: View {
                 }
                 Well(padding: 16) {
                     HStack(spacing: 12) {
-                        IconTile(symbol: "doc.text.magnifyingglass", tint: Palette.slate, size: 30)
+                        IconTile(symbol: "doc.text.magnifyingglass", size: 30)
                         VStack(alignment: .leading, spacing: 2) {
                             Text("Everything a fix does is logged").font(.system(size: 13.5, weight: .semibold))
                             Text("~/Library/Logs/Gremlin.log").font(.system(size: 12)).foregroundStyle(.secondary)
@@ -74,12 +74,12 @@ private struct FixCard: View {
     var body: some View {
         Well(padding: 20, fill: true) {
             HStack(alignment: .top) {
-                IconTile(symbol: fix.symbol, tint: on ? Palette.mint : Palette.slate, size: 50)
+                IconTile(symbol: fix.symbol, tint: on ? Palette.mint : nil, size: 50)
                 Spacer()
                 ToggleSwitch(isOn: on, tint: Palette.mint, label: fix.title) { model.perform(.setSwitch(fix.key, !on)) }
             }
             Text(fix.title)
-                .font(.system(size: 18, weight: .bold, design: .rounded))
+                .font(.system(size: 18, weight: .bold))
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 4)
             paragraph("What goes wrong", fix.bug)
@@ -101,15 +101,6 @@ private struct FixCard: View {
             .frame(height: 28)
             .background(Capsule().fill(Palette.page))
         }
-        .overlay(alignment: .bottomTrailing) {
-            Image(systemName: fix.symbol)
-                .font(.system(size: 120, weight: .bold))
-                .foregroundStyle(Palette.mint.opacity(on ? 0.08 : 0.035))
-                .rotationEffect(.degrees(-12))
-                .offset(x: 18, y: 14)
-                .allowsHitTesting(false)
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
         .animation(Motion.snappy, value: on)
     }
 

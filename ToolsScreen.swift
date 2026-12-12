@@ -30,7 +30,7 @@ private struct ToolCard: View {
             HStack(alignment: .top, spacing: 14) {
                 IconTile(symbol: tool.symbol, tint: Palette.sky, size: 44)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(tool.title).font(.system(size: 18, weight: .bold, design: .rounded))
+                    Text(tool.title).font(.system(size: 18, weight: .bold))
                     Text(tool.hint).font(.system(size: 13)).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
@@ -82,15 +82,14 @@ private struct ToolDemo: View {
                 chip(labels ? "“Ship it on Monday”" : "“Ship it”", mono: false)
             case "color":
                 HStack(spacing: -6) {
-                    ForEach([Palette.indigo, Palette.holoMint, Palette.coral, Palette.amber], id: \.self) { color in
+                    ForEach([Palette.iris, Palette.mint, Palette.coral, Palette.amber], id: \.self) { color in
                         Circle().fill(color).frame(width: 24, height: 24).overlay(Circle().strokeBorder(Palette.page, lineWidth: 2))
                     }
                 }
                 Circle().fill(Palette.accent).frame(width: 32, height: 32)
                     .overlay(Circle().strokeBorder(.white, lineWidth: 3))
-                    .shadow(color: Palette.accent.opacity(0.5), radius: 5)
                 arrow
-                chip("#9B6BFF", mono: true)
+                chip("#6C62E0", mono: true)
             case "paste":
                 Text("Bold, links, fonts")
                     .font(.system(size: 13, weight: .heavy, design: .serif)).italic().underline()

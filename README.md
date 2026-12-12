@@ -39,7 +39,7 @@
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.jpg"><img src="docs/hero-light.jpg" width="100%" alt="Gremlin open under the paw in the menu bar: Home, a board of live widgets for recording, Keep Awake, displays, drives, tools, Universal Control, VPN, meetings, links, cables, the iPad, scrolling, restart and fixes"></picture>
 </p>
 
-Click the paw in the menu bar and Gremlin opens under it on **Home**, a board with a live widget for every utility. Most things happen right on the widget. The arrow in a widget's corner opens that utility's page in the same place, and the arrow at the top of a page, <kbd>Esc</kbd> or <kbd>⌘</kbd><kbd>[</kbd> goes back. The gear or <kbd>⌘</kbd><kbd>,</kbd> opens Settings, and the button beside it quits Gremlin.
+Click the paw in the menu bar and Gremlin opens under it on **Home**, a grid with a tile for every utility. A tile is gray until its utility is on or needs a look, and then takes that utility's color. The circle on a tile acts in place: it switches the thing on or off, or opens a short menu when there's more than one switch. The rest of the tile opens that utility's page in the same place, and the arrow at the top of a page, <kbd>Esc</kbd> or <kbd>⌘</kbd><kbd>[</kbd> goes back. The gear or <kbd>⌘</kbd><kbd>,</kbd> opens Settings, and the button beside it quits Gremlin.
 
 A click anywhere else closes it. Open it again within two minutes and it's still on the page you left, with anything you'd half typed. For a quick switch from the keyboard, <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>G</kbd> raises [the shelf](#the-shelf) from the bottom of the screen. Gremlin stays out of the Dock; opening it from Finder or Spotlight shows it under the paw too.
 
@@ -51,9 +51,9 @@ It's a handful of Swift files built from the command line. It needs nothing else
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/meetings-dark.jpg"><img src="docs/meetings-light.jpg" width="100%" alt="The Meetings page: recordings by day on the left, and the selected meeting's summary, decisions and action items on the right, with Show in Finder, transcript.md and Play, while its smaller copy is 64% done"></picture>
 </p>
 
-**Screen** records the screen the pointer is on, with all sound and your mic. **Audio** records just the two sides of the call, with no video. Both are on Home's Record widget and at the top of the Meetings page. Recording the screen closes Gremlin first, so it isn't in the picture.
+**Screen** records the screen the pointer is on, with all sound and your mic. **Audio** records just the two sides of the call, with no video. Both are on Home's Record tile and at the top of the Meetings page. Recording the screen closes Gremlin first, so it isn't in the picture.
 
-While it runs, the paw turns into a red record button with how long it has been going. **Click it to stop**, or right-click it for Gremlin. The Record widget shows the time and bars that move while sound is coming in and lie flat through silence. With more than one display, it also shows which one is being recorded: click it to switch to another display mid-call, and the same movie carries on there, with bars if the shape differs. The Meetings page and the shelf have the same menu.
+While it runs, the paw turns into a red record button with how long it has been going. **Click it to stop**, or right-click it for Gremlin. The Record tile shows the time and bars that move while sound is coming in and lie flat through silence. With more than one display, it also shows which one is being recorded: click it to switch to another display mid-call, and the same movie carries on there, with bars if the shape differs. The Meetings page and the shelf have the same menu.
 
 - <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>R</kbd> records the screen and audio
 - <kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>A</kbd> records audio only
@@ -74,7 +74,7 @@ When a recorded call goes quiet, meaning its app has stopped using both the mic 
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/call-ended-dark.jpg"><img src="docs/call-ended-light.jpg" width="480" alt="A prompt counting down to stop the recording after the call ended"></picture>
 </p>
 
-These prompts show over full-screen apps and appear even with notifications or a Focus turned off. Nothing is ever recorded without you asking. **Offer to record calls** in Settings turns the offers off, and so does the chip on Home's Record widget.
+These prompts show over full-screen apps and appear even with notifications or a Focus turned off. Nothing is ever recorded without you asking. **Offer to record calls** in Settings turns the offers off, and so does **Offers on calls** on Home's Record tile.
 
 ### After the call
 
@@ -118,7 +118,7 @@ The first transcript downloads whisper's model (large-v3-turbo, about 875 MB) an
 
 ## Tools
 
-On Home's Tools widget and the Tools page. Each one also has a shortcut that works anywhere.
+On Home's four tool tiles and the Tools page. Each one also has a shortcut that works anywhere.
 
 | Tool | What it does |
 | --- | --- |
@@ -131,11 +131,11 @@ On Home's Tools widget and the Tools page. Each one also has a shortcut that wor
 
 ## Keep Awake
 
-Keeps the display and the Mac awake for 30 minutes to 4 hours, or until you turn it off (∞). Drag the dial on Home or click a stop. It shows when it ends and lists any other app that is keeping the Mac awake, and the dial winds down as time runs out. It survives a Gremlin restart until its time is up.
+Keeps the display and the Mac awake for 30 minutes to 4 hours, or until you turn it off (∞). Click a stop on Home, or drag the dial on the Keep Awake page. It shows when it ends and lists any other app that is keeping the Mac awake, and the dial winds down as time runs out. It survives a Gremlin restart until its time is up.
 
 ## iPad as a display
 
-The iPad widget shows your iPad's name and whether it's nearby, connected as a display, or away and when it was last seen. **Connect** (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>S</kbd>) makes it a Sidecar display, and **Disconnect** gives it back. It always takes the iPad: an iPad that is a display for another Mac switches over, and a session this Mac is still holding is dropped and started fresh. With several iPads nearby, it picks the first one.
+Home's iPad tile shows your iPad's name and whether it's nearby, connected as a display, or away and when it was last seen. Its circle, or **Connect** on the iPad page (<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>S</kbd>) makes it a Sidecar display, and **Disconnect** gives it back. It always takes the iPad: an iPad that is a display for another Mac switches over, and a session this Mac is still holding is dropped and started fresh. With several iPads nearby, it picks the first one.
 
 It uses the same private SidecarCore calls as the Displays menu in Control Center. If a macOS update changes them, the iPad page disappears instead of misbehaving.
 
@@ -151,7 +151,7 @@ It uses the same private SidecarCore calls as the Displays menu in Control Cente
 
 **The fix.** Gremlin reads Universal Control's logs to spot the moment it gives up, and toggles it for you, retrying with increasing delays. Paired Gremlins talk over the local network, so whichever Mac notices the problem can get the *other* Mac to toggle.
 
-Home's widget shows what the watcher sees and when it last reset, with **Reset here**. The Universal Control page shows the devices, resets this Mac, the other one or both, and pairs Macs. To pair, install Gremlin on both Macs, choose **Pair another Mac…** on each, and click Pair on both if the 6-digit codes match. The details are [further down](#how-the-universal-control-fix-works).
+Home's tile shows what the watcher sees, and its circle has **Reset Here** and the watcher's switch. The Universal Control page shows the devices, resets this Mac, the other one or both, and pairs Macs. To pair, install Gremlin on both Macs, choose **Pair another Mac…** on each, and click Pair on both if the 6-digit codes match. The details are [further down](#how-the-universal-control-fix-works).
 
 ## Scrolling
 
@@ -161,7 +161,7 @@ macOS has one Natural scrolling setting for every mouse and trackpad. Gremlin gi
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/scrolling-dark.jpg"><img src="docs/scrolling-light.jpg" width="100%" alt="The Scrolling page: the built-in trackpad with natural scrolling, same as macOS, and an unplugged Razer mouse set to standard scrolling, which Gremlin flips"></picture>
 </p>
 
-The Scrolling page has a card for each mouse and trackpad with a **Natural scrolling** switch. A device you haven't set follows macOS. A card lights up while its device scrolls, which tells apart two mice behind receivers with the same name. A device keeps its setting while it's unplugged, and **Forget** drops it. Home's Scrolling widget has the same switches.
+The Scrolling page has a card for each mouse and trackpad with a **Natural scrolling** switch. A device you haven't set follows macOS. A card lights up while its device scrolls, which tells apart two mice behind receivers with the same name. A device keeps its setting while it's unplugged, and **Forget** drops it. The circle on Home's Scrolling tile has the same switches.
 
 - **What it flips.** Both directions of every scroll from a device set the other way from macOS, and apps are told the direction changed, as if macOS had done it. Scrolls from other devices, and from software, pass through untouched.
 - **What it costs.** Gremlin only taps scroll events while a device is set the other way, on a thread of its own so a busy Gremlin can't make scrolling lag. Flipping needs Accessibility permission.
@@ -184,7 +184,7 @@ The page draws the Mac from above with each port where it really is, and a cable
 - **Displays and devices.** Each display with its link rate and lanes, including through a dock or an HDMI adapter, and the whole USB tree behind the port, hubs included, with each device's speed, IDs, USB version and power.
 - **The technical side.** The charger's raw offers and live volts and amps, the Thunderbolt link per lane, the cable chip's decoded fields and VDO words, the device's Power Delivery identity, pin use, plug counts and the liquid check.
 
-**Copy report** puts it all on the clipboard as text. Home's Cables widget lists what's plugged in with the watts coming in, and a click on one opens it here.
+**Copy report** puts it all on the clipboard as text. Home's Cables tile says what's plugged in with the watts coming in, and turns amber when a cable holds something back.
 
 When you plug something in, a card under the menu bar says what it is and the one thing holding it back, if anything. **Everything about it** opens its page. The page has a switch to turn the card off.
 
@@ -232,7 +232,7 @@ Each link takes the first of these that fits:
 3. **Apps**: links for Zoom, Microsoft Teams, Figma, Linear, Notion, Spotify and Discord open in their apps, and Google Meet opens in Chrome, when installed. Each has a switch.
 4. **The default**: a browser, a profile, or the picker.
 
-**Where would this link go?** runs a pasted link through all of it and shows the result, without opening anything. Home's Links widget switches the default in one click, and **History** shows where recent links went and why.
+**Where would this link go?** runs a pasted link through all of it and shows the result, without opening anything. The circle on Home's Links tile picks where links open, and **History** shows where recent links went and why.
 
 ### Rules
 
@@ -298,7 +298,7 @@ Mount a folder on any server you can `ssh` into, and it shows up in Finder like 
 
 Add a drive with **+** on the Drives page, or one of the hosts Gremlin found in your SSH config. It needs a name, the host, and a folder, which is your home folder if you leave it empty.
 
-**Mount** opens it in Finder. It lives in `~/Drives/<name>`, so Terminal and every app can use it like any folder. Home's Drives widget mounts, opens and ejects drives in one click.
+**Mount** opens it in Finder. It lives in `~/Drives/<name>`, so Terminal and every app can use it like any folder. The circle on Home's Drives tile mounts, opens and ejects drives.
 
 - **Mount when Gremlin starts** brings it back after login, and again once the network returns.
 - **Read only** refuses every change from this Mac, for looking around a server safely.
@@ -341,7 +341,7 @@ Switch Tailscale and your WireGuard tunnels on and off from Gremlin, so their ow
 - **WireGuard.** Every tunnel from the WireGuard app, with a switch and how long it has been connected. Gremlin starts and stops them as macOS VPN services, the same switch as System Settings › VPN. **Manage** opens the WireGuard app to add or edit tunnels.
 - **Other VPNs** set up in System Settings show up too, with the same switch.
 
-Home has a VPN widget and the shelf a VPN card, both with the switches.
+Home has a VPN tile and the shelf a VPN card, both with the switches.
 
 Neither app has to be running. Keep both installed, though: WireGuard's tunnels and Tailscale's system extension come with them. Quitting Tailscale's app turns Tailscale off, and nothing turns it back on at login without the app, so Gremlin remembers whether you last turned Tailscale on or off with its switch and puts it back that way when it starts. To keep the apps but lose their icons, hide them under **Menu Bar** in System Settings; **Menu Bar Settings** on the VPN page takes you there.
 
@@ -355,7 +355,7 @@ Save how your displays are arranged and put it back in one click: where each one
 
 **Save current layout** saves the arrangement you have now. The drawing shows the displays as they sit, to scale, with the menu bar on the main one.
 
-**Apply** puts a layout back. Home's Displays widget says which saved layout your displays are in and switches to another in one click, and so does the shelf.
+**Apply** puts a layout back. Home's Displays tile says which saved layout your displays are in, and its circle switches to another. So does the shelf.
 
 - **Apply when these displays connect** puts a layout back by itself whenever exactly its displays are connected, and after sleep if they've moved. The first layout saved for a set of displays does this, and one layout per set can.
 - Arranging displays by hand in System Settings isn't undone. Gremlin only steps in when displays come or go.
@@ -401,7 +401,7 @@ When part of macOS hangs, restarting just that part usually fixes it, without lo
 
 ### Fixes
 
-The Fixes page has the watchers that fix macOS bugs as they happen, each with a switch and what it does, and Home's Fixes widget has the same three switches:
+The Fixes page has the watchers that fix macOS bugs as they happen, each with a switch and what it does, and the circle on Home's Fixes tile has the same three switches:
 
 - **Auto-Fix Lost Focus**, from [Tools](#tools). Off by default.
 - **Fix Stuck Notification Center** watches for a macOS 27 bug where a banner freezes halfway in and Notification Center spins at 100% CPU. If it stays above 90% for 30 seconds, Gremlin restarts it. On by default.
@@ -413,7 +413,7 @@ The Fixes page has the watchers that fix macOS bugs as they happen, each with a 
   <picture><source media="(prefers-color-scheme: dark)" srcset="docs/shelf-dark.jpg"><img src="docs/shelf-light.jpg" width="100%" alt="The shelf: a glass strip of cards for Meetings, Tools, Keep Awake, Displays and Restart, with a search field and filters"></picture>
 </p>
 
-<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>G</kbd> raises a glass strip from the bottom of the screen with a card for each utility, live like Home's widgets: record, keep awake, connect the iPad, mount a drive or flip a VPN without reaching for the paw. Type to search, or pick a group.
+<kbd>⌃</kbd><kbd>⌥</kbd><kbd>⌘</kbd><kbd>G</kbd> raises a glass strip from the bottom of the screen with a card for each utility, live like Home's tiles: record, keep awake, connect the iPad, mount a drive or flip a VPN without reaching for the paw. Type to search, or pick a group.
 
 | Key | Does |
 | --- | --- |

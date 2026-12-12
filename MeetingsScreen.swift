@@ -146,13 +146,6 @@ private enum MeetingState: Equatable {
         }
     }
 
-    var fill: [Color] {
-        switch self {
-        case .working(.compressing, _, _, _): Module.keepAwake.fill
-        default: [tint.mixed(with: .white, 0.2), tint, tint.mixed(with: .black, 0.16)]
-        }
-    }
-
     var symbol: String {
         switch self {
         case .working(.compressing, _, _, _): "arrow.down.right.and.arrow.up.left"
@@ -289,17 +282,16 @@ private struct MeetingRecordControls: View {
         Group {
             if let recording = model.recording {
                 MeetingLiveCapsule(recording: recording) { model.perform(.stopRecording) }
-                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                    .transition(.opacity)
             } else if model.starting {
-                HStack(spacing: 9) {
-                    MeetingSpinner(color: .white, size: 18, line: 2.5)
-                    Text("Starting…").font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                HStack(spacing: 8) {
+                    MeetingSpinner(color: .secondary, size: 14, line: 2)
+                    Text("Starting…").font(.system(size: 13, weight: .semibold))
                 }
-                .foregroundStyle(.white)
-                .padding(.horizontal, 16)
-                .frame(height: 40)
-                .background(Capsule().fill(.white.opacity(0.2)))
-                .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 12)
+                .frame(height: 30)
+                .background(Capsule().fill(Palette.well2))
                 .transition(.opacity)
             } else {
                 ViewThatFits(in: .horizontal) {
@@ -315,8 +307,8 @@ private struct MeetingRecordControls: View {
     }
 
     private func buttons(screen: String, audio: String, keys: Bool) -> some View {
-        HStack(spacing: 10) {
-            MeetingRecordButton(title: screen, symbol: "record.circle.fill", keys: keys ? "⌃⌥⌘R" : nil, solid: true) {
+        HStack(spacing: 8) {
+            MeetingRecordButton(title: screen, symbol: "circle.fill", keys: keys ? "⌃⌥⌘R" : nil, solid: true) {
                 model.perform(.record(audioOnly: false))
             }
             .help("Record the screen the pointer is on, with all sound and your mic  ⌃⌥⌘R")
@@ -336,33 +328,19 @@ private struct MeetingRecordButton: View {
     let solid: Bool
     let action: () -> Void
 
-    private static let ink = Palette.coral.mixed(with: .black, 0.1)
-
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
         Button(action: action) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .bold))
-                Text(title).font(.system(size: 14.5, weight: .semibold, design: .rounded))
-                if let keys {
-                    Text(keys)
-                        .font(.system(size: 10.5, weight: .semibold, design: .rounded))
-                        .padding(.horizontal, 6)
-                        .frame(height: 19)
-                        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(solid ? Palette.coral.opacity(0.13) : .white.opacity(0.2)))
-                        .padding(.leading, 4)
-                }
+            HStack(spacing: 6) {
+                Image(systemName: symbol).font(.system(size: 10.5, weight: .bold)).foregroundStyle(solid ? Palette.bad : Color.primary)
+                Text(title).font(.system(size: 13, weight: .semibold))
+                if let keys { Text(keys).font(.system(size: 11)).foregroundStyle(.secondary) }
             }
-            .foregroundStyle(solid ? Self.ink : .white)
-            .padding(.horizontal, 13)
-            .frame(height: 40)
-            .background(shape.fill(solid ? Color.white : Color.white.opacity(0.2)))
-            .overlay(shape.strokeBorder(.white.opacity(solid ? 0 : 0.3), lineWidth: 0.5))
-            .shadow(color: .black.opacity(solid ? 0.12 : 0), radius: 4, y: 2)
-            .contentShape(shape)
+            .padding(.horizontal, 12)
+            .frame(height: 30)
+            .background(Capsule().fill(Palette.well2))
+            .contentShape(Capsule())
         }
         .buttonStyle(PressStyle())
-        .hoverLift(1.03)
     }
 }
 
@@ -371,33 +349,24 @@ private struct MeetingLiveCapsule: View {
     let stop: () -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            LiveDot(color: .white, size: 8)
-            VStack(alignment: .leading, spacing: 0) {
-                MeetingElapsed(started: recording.started)
-                    .font(.system(size: 21, weight: .bold, design: .rounded).monospacedDigit())
-                Text(recording.audioOnly ? "Audio only" : "Screen and audio")
-                    .font(.system(size: 11.5, weight: .medium))
-                    .opacity(0.85)
-            }
-            SoundBars(live: recording.hearing, color: .white, count: 9, width: 3.5, height: 26)
-                .padding(.horizontal, 2)
+        HStack(spacing: 9) {
+            LiveDot(color: Palette.coral, size: 7)
+            MeetingElapsed(started: recording.started).font(.system(size: 14, weight: .semibold).monospacedDigit())
+            Text(recording.audioOnly ? "Audio only" : "Screen and audio").font(.system(size: 11.5)).foregroundStyle(.secondary)
+            SoundBars(live: recording.hearing, color: Palette.coral, count: 7, width: 3, height: 16)
             Button(action: stop) {
-                RoundedRectangle(cornerRadius: 4, style: .continuous).fill(Palette.coral).frame(width: 14, height: 14)
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(.white))
-                    .shadow(color: .black.opacity(0.15), radius: 3, y: 1)
+                RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(.white).frame(width: 9, height: 9)
+                    .frame(width: 26, height: 26)
+                    .background(Circle().fill(Palette.coral))
             }
             .buttonStyle(PressStyle())
             .help("Stop recording  ⌃⌥⌘R")
             .accessibilityLabel("Stop recording")
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 14)
-        .padding(.trailing, 5)
-        .frame(height: 50)
-        .background(Capsule().fill(.black.opacity(0.18)))
-        .overlay(Capsule().strokeBorder(.white.opacity(0.25), lineWidth: 0.5))
+        .padding(.leading, 12)
+        .padding(.trailing, 4)
+        .frame(height: 34)
+        .background(Capsule().fill(Palette.coral.opacity(0.16)))
     }
 }
 
@@ -440,7 +409,7 @@ private struct MeetingProblemBanner: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 12)
-        .background(PaperSurface(tint: Palette.warn, radius: 18))
+        .background(CardSurface(tint: Palette.warn, radius: 18))
     }
 }
 
@@ -465,10 +434,10 @@ private struct MeetingList: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 7) {
-                Text("Recordings").font(.system(size: 15, weight: .bold, design: .rounded))
+                Text("Recordings").font(.system(size: 15, weight: .bold))
                 if !items.isEmpty {
                     Text("\(items.count)")
-                        .font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit())
+                        .font(.system(size: 11.5, weight: .bold).monospacedDigit())
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, 7)
                         .frame(height: 18)
@@ -530,9 +499,7 @@ private struct MeetingRowIcon: View {
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(selected ? Color.white : Palette.coral)
             .frame(width: 32, height: 32)
-            .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(selected ? AnyShapeStyle(Palette.coral.gradient) : AnyShapeStyle(Palette.coral.opacity(0.14))))
-            .shadow(color: selected ? Palette.coral.opacity(0.35) : .clear, radius: 3, y: 1.5)
+            .background(Circle().fill(selected ? Palette.coral : Palette.coral.opacity(0.14)))
     }
 }
 
@@ -543,7 +510,7 @@ private struct MeetingRowBackground: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
         if selected {
-            shape.fill(Palette.page).shadow(color: Palette.shadow, radius: 6, y: 2)
+            shape.fill(Palette.page)
         } else if hovering {
             shape.fill(Palette.well2.opacity(0.6))
         }
@@ -600,7 +567,7 @@ private struct MeetingRow: View {
         switch state {
         case .working:
             if let percent = state.percent {
-                Text("\(percent)%").font(.system(size: 11.5, weight: .bold, design: .rounded).monospacedDigit()).foregroundStyle(state.ink)
+                Text("\(percent)%").font(.system(size: 11.5, weight: .bold).monospacedDigit()).foregroundStyle(state.ink)
             } else {
                 MeetingSpinner(color: state.tint, size: 13, line: 2)
             }
@@ -608,7 +575,7 @@ private struct MeetingRow: View {
             if item.actionItems > 0 {
                 HStack(spacing: 3) {
                     Image(systemName: "checklist").font(.system(size: 10, weight: .bold))
-                    Text("\(item.actionItems)").font(.system(size: 11.5, weight: .bold, design: .rounded))
+                    Text("\(item.actionItems)").font(.system(size: 11.5, weight: .bold))
                 }
                 .foregroundStyle(.secondary)
                 .help("\(item.actionItems) action item\(item.actionItems == 1 ? "" : "s")")
@@ -629,11 +596,10 @@ private struct MeetingLiveRow: View {
         Button(action: action) {
             HStack(spacing: 10) {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous).fill(Palette.coral.gradient)
+                    Circle().fill(Palette.coral)
                     LiveDot(color: .white, size: 7)
                 }
                 .frame(width: 32, height: 32)
-                .shadow(color: Palette.coral.opacity(0.35), radius: 3, y: 1.5)
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 6) {
                         Text("Recording now").font(.system(size: 13, weight: .semibold)).lineLimit(1)
@@ -672,7 +638,7 @@ private struct MeetingBar: View {
                 GeometryReader { geo in
                     ZStack(alignment: .leading) {
                         Capsule().fill(tint.opacity(0.18))
-                        Capsule().fill(tint.gradient)
+                        Capsule().fill(tint)
                             .frame(width: geo.size.width * 0.32)
                             .offset(x: geo.size.width * 1.32 * t - geo.size.width * 0.32)
                     }
@@ -743,7 +709,7 @@ private struct MeetingSyncRow: View {
     var body: some View {
         let sync = model.sync
         HStack(spacing: 10) {
-            IconTile(symbol: "arrow.triangle.2.circlepath", tint: sync.connected ? Palette.sky : Palette.slate, size: 26)
+            IconTile(symbol: "arrow.triangle.2.circlepath", tint: sync.connected ? Palette.sky : nil, size: 26)
             VStack(alignment: .leading, spacing: 1) {
                 Text("Google Drive").font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
                 Text(sync.connected && sync.problem != nil && !sync.syncing ? "Couldn't sync" : sync.summary)
@@ -800,7 +766,7 @@ private struct MeetingFooter: View {
             .help("Show in Finder")
             Spacer(minLength: 6)
             if bytes > 0 {
-                Text(MeetingFormat.size(bytes)).font(.system(size: 12, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                Text(MeetingFormat.size(bytes)).font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
             }
         }
         .padding(.horizontal, 6)
@@ -856,7 +822,6 @@ private struct MeetingDetail: View {
                                     Label("Transcript", systemImage: "arrow.down")
                                 }
                                 .buttonStyle(CapsuleButton(tint: Palette.coral))
-                                .shadow(color: Palette.coral.opacity(0.3), radius: 8, y: 3)
                                 .padding(.trailing, 14)
                                 .padding(.bottom, 16)
                                 .transition(.scale(scale: 0.9).combined(with: .opacity))
@@ -941,7 +906,7 @@ private struct MeetingDetail: View {
 
     private var transcriptHeader: some View {
         HStack(alignment: .firstTextBaseline) {
-            Text("Transcript").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+            Text("Transcript").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
             Spacer(minLength: 8)
             if !lines.isEmpty {
                 Text("Me is your mic, Them is the call").font(.system(size: 12)).foregroundStyle(.tertiary).lineLimit(1)
@@ -1031,7 +996,7 @@ private struct MeetingDetailHeader: View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text(item.title)
-                    .font(.system(size: 25, weight: .bold, design: .rounded))
+                    .font(.system(size: 25, weight: .bold))
                     .lineLimit(2)
                     .textSelection(.enabled)
                 chip.fixedSize()
@@ -1112,7 +1077,7 @@ private struct MeetingFaces: View {
             }
             if names.count > 5 {
                 Text("+\(names.count - 5)")
-                    .font(.system(size: size * 0.4, weight: .bold, design: .rounded))
+                    .font(.system(size: size * 0.4, weight: .bold))
                     .foregroundStyle(.secondary)
                     .frame(width: size, height: size)
                     .background(Circle().fill(Palette.well2))
@@ -1215,30 +1180,29 @@ private struct MeetingStatusTile: View {
         HStack(spacing: 14) {
             ZStack {
                 if let percent = state.percent {
-                    ProgressRing(progress: Double(percent) / 100, tint: .white, size: 52, line: 5)
-                    Text("\(percent)%").font(.system(size: 13.5, weight: .bold, design: .rounded).monospacedDigit())
+                    ProgressRing(progress: Double(percent) / 100, tint: state.tint, size: 44, line: 4)
+                    Text("\(percent)%").font(.system(size: 12, weight: .semibold).monospacedDigit())
                 } else if state.isWorking {
-                    MeetingSpinner(color: .white, size: 52, line: 5)
-                    Image(systemName: state.symbol).font(.system(size: 17, weight: .bold))
+                    MeetingSpinner(color: state.tint, size: 44, line: 4)
+                    Image(systemName: state.symbol).font(.system(size: 15, weight: .semibold)).foregroundStyle(state.ink)
                 } else {
-                    Circle().fill(.white.opacity(0.2))
-                    Image(systemName: state.symbol).font(.system(size: 19, weight: .bold))
+                    Circle().fill(state.tint.opacity(0.2))
+                    Image(systemName: state.symbol).font(.system(size: 16, weight: .semibold)).foregroundStyle(state.ink)
                 }
             }
-            .frame(width: 52, height: 52)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(text.title).font(.system(size: 16, weight: .bold, design: .rounded))
+            .frame(width: 44, height: 44)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(text.title).font(.system(size: 14, weight: .semibold))
                 Text(text.detail)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .opacity(0.9)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }
-        .foregroundStyle(.white)
-        .padding(14)
-        .background(VividSurface(colors: state.fill, symbol: state.symbol, radius: 18))
+        .padding(12)
+        .background(CardSurface(tint: state.tint, radius: 18))
     }
 }
 
@@ -1251,44 +1215,41 @@ private struct MeetingLiveDetail: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 6) {
-                    LiveDot(color: .white, size: 8)
-                    Text("Recording").font(.system(size: 14, weight: .bold, design: .rounded))
+                    LiveDot(color: Palette.coral, size: 8)
+                    Text("Recording").font(.system(size: 14, weight: .semibold))
                     Spacer()
                     RecordingScreenMenu(model: model, fallback: recording.audioOnly ? "Audio only" : "Screen and audio")
-                        .font(.system(size: 12.5, weight: .semibold))
+                        .font(.system(size: 12.5, weight: .medium))
                         .padding(.horizontal, 10)
                         .frame(height: 24)
-                        .background(Capsule().fill(.white.opacity(0.2)))
+                        .background(Capsule().fill(Palette.well2))
                 }
                 Spacer(minLength: 14)
                 MeetingElapsed(started: recording.started)
-                    .font(.system(size: 56, weight: .bold, design: .rounded).monospacedDigit())
+                    .font(.system(size: 44, weight: .bold).monospacedDigit())
                 Text(recording.hearing ? "Sound is coming in" : "No sound for the last few seconds")
-                    .font(.system(size: 13, weight: .medium))
-                    .opacity(0.88)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
                 MeetingLiveWave(live: recording.hearing)
                     .frame(height: 44)
                     .padding(.top, 14)
                 Spacer(minLength: 18)
                 Button(action: stop) {
                     HStack(spacing: 8) {
-                        RoundedRectangle(cornerRadius: 3, style: .continuous).fill(Palette.coral).frame(width: 12, height: 12)
-                        Text("Stop and transcribe").font(.system(size: 14.5, weight: .semibold, design: .rounded))
+                        RoundedRectangle(cornerRadius: 2.5, style: .continuous).fill(.white).frame(width: 10, height: 10)
+                        Text("Stop and transcribe").font(.system(size: 13.5, weight: .semibold))
                     }
-                    .foregroundStyle(Palette.coral.mixed(with: .black, 0.1))
-                    .padding(.horizontal, 18)
-                    .frame(height: 42)
-                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(.white))
-                    .shadow(color: .black.opacity(0.12), radius: 4, y: 2)
-                    .contentShape(Rectangle())
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 16)
+                    .frame(height: 34)
+                    .background(Capsule().fill(Palette.coral))
+                    .contentShape(Capsule())
                 }
                 .buttonStyle(PressStyle())
-                .hoverLift(1.03)
             }
-            .foregroundStyle(.white)
-            .padding(22)
-            .frame(maxWidth: .infinity, minHeight: 300, maxHeight: 360, alignment: .topLeading)
-            .background(VividSurface(colors: Module.meetings.fill, symbol: "waveform", radius: 22))
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 280, maxHeight: 340, alignment: .topLeading)
+            .background(CardSurface(tint: Palette.coral, radius: 18))
             Well {
                 VStack(alignment: .leading, spacing: 10) {
                     tip("folder.fill", Palette.sky) {
@@ -1320,10 +1281,10 @@ private struct MeetingEmpty: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("No recordings yet").font(.system(size: 28, weight: .bold, design: .rounded))
+                Text("No recordings yet").font(.system(size: 20, weight: .semibold))
                 Text("Record a call, and its transcript, summary and action items show up here.")
-                    .font(.system(size: 14, weight: .medium))
-                    .opacity(0.9)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 18)
                 MeetingWaveform().frame(maxHeight: 96)
@@ -1331,10 +1292,9 @@ private struct MeetingEmpty: View {
                 shortcut("R", "Screen, all sound and your mic")
                 shortcut("A", "Just the two sides of the call")
             }
-            .foregroundStyle(.white)
-            .padding(22)
-            .frame(maxWidth: .infinity, minHeight: 250, alignment: .topLeading)
-            .background(VividSurface(colors: Module.meetings.fill, symbol: "waveform", radius: 22))
+            .padding(18)
+            .frame(maxWidth: .infinity, minHeight: 240, alignment: .topLeading)
+            .background(CardSurface(radius: 18))
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 180), spacing: 12)], spacing: 12) {
                 feature("text.bubble.fill", Palette.iris, "Transcribed here", "whisper.cpp writes it on this Mac, labelled Me and Them.")
                 feature("sparkles", Palette.grape, "Summarized", "Claude Code adds a summary, decisions and action items.")
@@ -1347,9 +1307,9 @@ private struct MeetingEmpty: View {
     private func shortcut(_ key: String, _ text: String) -> some View {
         HStack(spacing: 10) {
             HStack(spacing: 4) {
-                ForEach(["⌃", "⌥", "⌘", key], id: \.self) { Keycap(text: $0, small: true, onColor: true) }
+                ForEach(["⌃", "⌥", "⌘", key], id: \.self) { Keycap(text: $0, small: true) }
             }
-            Text(text).font(.system(size: 13, weight: .semibold))
+            Text(text).font(.system(size: 13))
         }
         .padding(.top, 6)
     }
@@ -1357,12 +1317,12 @@ private struct MeetingEmpty: View {
     private func feature(_ symbol: String, _ tint: Color, _ title: String, _ detail: String) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             IconTile(symbol: symbol, tint: tint, size: 30)
-            Text(title).font(.system(size: 14, weight: .bold, design: .rounded))
+            Text(title).font(.system(size: 14, weight: .bold))
             Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(14)
         .frame(maxWidth: .infinity, minHeight: 130, alignment: .topLeading)
-        .background(PaperSurface(tint: tint, radius: 18))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -1393,7 +1353,7 @@ private struct MeetingLiveWave: View {
                     ForEach(0..<count, id: \.self) { index in
                         let d = Double(index)
                         let wave = abs(sin(t * 3.1 + d * 0.52) * cos(t * 1.7 + d * 0.23))
-                        Capsule().fill(.white.opacity(0.9))
+                        Capsule().fill(Palette.coral)
                             .frame(width: 4, height: max(4, geo.size.height * (live ? 0.16 + 0.84 * wave : 0.1)))
                     }
                 }
@@ -1413,7 +1373,7 @@ private struct MeetingWaveform: View {
                 ForEach(0..<count, id: \.self) { index in
                     let d = Double(index)
                     let level = 0.14 + 0.86 * abs(sin(d * 0.55) * cos(d * 0.21 + 0.6))
-                    Capsule().fill(.white.opacity(0.32)).frame(width: 6, height: max(6, geo.size.height * level))
+                    Capsule().fill(Palette.coral.opacity(0.35)).frame(width: 6, height: max(6, geo.size.height * level))
                 }
             }
             .frame(width: geo.size.width, height: geo.size.height, alignment: .leading)

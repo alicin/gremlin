@@ -17,7 +17,7 @@ struct DisplaysScreen: View {
     var body: some View {
         ScreenCard(module: .displays, scrolls: false) {
             Button(action: saveCurrent) { Label("Save current layout", systemImage: "plus") }
-                .buttonStyle(CapsuleButton(tint: Palette.iris.mixed(with: .black, 0.12), white: true))
+                .buttonStyle(CapsuleButton(tint: Palette.iris))
                 .help("Save how your displays are arranged now")
         } content: {
             HStack(alignment: .top, spacing: 0) {
@@ -88,7 +88,7 @@ private struct NowPanel: View {
                         Image(systemName: "checkmark.circle.fill").font(.system(size: 16, weight: .semibold)).foregroundStyle(Palette.good)
                             .help("Your displays are arranged as a saved layout")
                     }
-                    Text(headline(now)).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(2)
+                    Text(headline(now)).font(.system(size: 18, weight: .bold)).lineLimit(2)
                     Spacer(minLength: 8)
                     if displays.applying == nil, displays.current == nil, !displays.config.layouts.isEmpty {
                         Chip(text: "Not a saved layout", color: Palette.slate)
@@ -200,8 +200,7 @@ private struct ScreenTile: View {
             if missing {
                 shape.fill(Palette.iris.opacity(0.06))
             } else {
-                shape.fill(LinearGradient(colors: main ? [Palette.iris.mixed(with: .white, 0.25), Palette.iris] : [Palette.iris.opacity(0.42), Palette.iris.opacity(0.26)],
-                                          startPoint: .topLeading, endPoint: .bottomTrailing))
+                shape.fill(Palette.iris.opacity(main ? 1 : 0.32))
             }
             if main {
                 Rectangle().fill(.white.opacity(0.6)).frame(height: bar)
@@ -218,7 +217,6 @@ private struct ScreenTile: View {
             shape.strokeBorder(missing ? Palette.iris.opacity(0.55) : .white.opacity(main ? 0.45 : 0.22),
                                style: StrokeStyle(lineWidth: 1, dash: missing ? [4, 3] : []))
         }
-        .shadow(color: Palette.iris.opacity(main ? 0.35 : 0), radius: 6, y: 3)
     }
 
     @ViewBuilder private var label: some View {
@@ -227,7 +225,7 @@ private struct ScreenTile: View {
         if size.width > 44, size.height > 22 {
             VStack(spacing: big ? 3 : 1) {
                 Text(([display.shortName] + mirrors).joined(separator: " + "))
-                    .font(.system(size: big ? 13.5 : 10.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: big ? 13.5 : 10.5, weight: .semibold))
                 if roomy {
                     Text(verbatim: big ? display.mode.text : "\(display.mode.width)×\(display.mode.height)")
                         .font(.system(size: big ? 11.5 : 9.5, weight: .medium))
@@ -268,7 +266,7 @@ private struct LayoutList: View {
         let layouts = displays.config.layouts
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text("Saved layouts").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                Text("Saved layouts").font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 if !layouts.isEmpty {
                     Text("\(layouts.count)").font(.system(size: 12).monospacedDigit()).foregroundStyle(.tertiary)
@@ -299,7 +297,7 @@ private struct EmptyLayouts: View {
         VStack(alignment: .leading, spacing: 12) {
             IconTile(symbol: "display.2", tint: Palette.iris, size: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text("No layouts yet").font(.system(size: 18, weight: .bold, design: .rounded))
+                Text("No layouts yet").font(.system(size: 18, weight: .bold))
                 Text("Save how your displays are arranged now, with their resolutions and rotation, and put it back in one click.")
                     .font(.system(size: 12.5)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -309,7 +307,7 @@ private struct EmptyLayouts: View {
         }
         .padding(18)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(PaperSurface(tint: Palette.iris, radius: 20))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -331,7 +329,7 @@ private struct LayoutCard: View {
                 .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.well))
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(layout.title).font(.system(size: 16, weight: .bold, design: .rounded)).lineLimit(1)
+                    Text(layout.title).font(.system(size: 16, weight: .bold)).lineLimit(1)
                     Text(detail(gone)).font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(2)
                 }
                 Spacer(minLength: 6)
@@ -352,7 +350,7 @@ private struct LayoutCard: View {
             HStack(spacing: 8) {
                 if applying {
                     Spin(tint: Ink.iris)
-                    Text("Applying…").font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(Ink.iris)
+                    Text("Applying…").font(.system(size: 13, weight: .semibold)).foregroundStyle(Ink.iris)
                 } else if !current {
                     let none = gone.count == layout.displays.count
                     Button("Apply") { displays.apply(layout) }
@@ -367,7 +365,7 @@ private struct LayoutCard: View {
             .frame(height: 30)
         }
         .padding(14)
-        .background(PaperSurface(tint: note != nil ? Palette.warn : Palette.iris, radius: 20))
+        .background(CardSurface(tint: note != nil ? Palette.warn : current ? Palette.iris : nil, radius: 18))
         .animation(Motion.snappy, value: applying)
     }
 
@@ -394,7 +392,7 @@ private struct LayoutEditor: View {
         if let layout = displays.layout(id) {
             let gone = missing(layout, displays.live)
             let current = displays.current?.id == layout.id
-            EditorPanel(module: .displays, symbol: "display.2", caption: isNew ? "New layout" : "Edit layout", title: layout.title, done: close) {
+            EditorPanel(module: .displays, caption: isNew ? "New layout" : "Edit layout", title: layout.title, done: close) {
                 VStack(alignment: .leading, spacing: 6) {
                     Text("Name").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
                     TextField("", text: name, prompt: Text("Desk, Couch, Presenting…"))
@@ -502,7 +500,6 @@ private struct LayoutEditor: View {
 
 private struct EditorPanel<Content: View, Footer: View>: View {
     let module: Module
-    let symbol: String
     let caption: String
     let title: String
     let done: () -> Void
@@ -510,22 +507,21 @@ private struct EditorPanel<Content: View, Footer: View>: View {
     @ViewBuilder var footer: Footer
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
         VStack(spacing: 0) {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
-                    Text(caption).font(.system(size: 11.5, weight: .semibold)).opacity(0.85)
-                    Text(title).font(.system(size: 18, weight: .bold, design: .rounded)).lineLimit(1)
+                    Text(caption).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
                 }
                 Spacer(minLength: 8)
                 Button("Done", action: done)
-                    .buttonStyle(CapsuleButton(tint: module.tint.mixed(with: .black, 0.15), white: true))
+                    .buttonStyle(CapsuleButton(tint: module.tint))
                     .keyboardShortcut(.cancelAction)
             }
-            .foregroundStyle(.white)
-            .padding(.horizontal, 16)
-            .frame(height: 66)
-            .background(VividSurface(colors: module.fill, symbol: symbol, radius: 0, glow: false))
+            .padding(.horizontal, 14)
+            .frame(height: 54)
+            .overlay(alignment: .bottom) { Rectangle().fill(Palette.stroke).frame(height: 1) }
             ScrollView(.vertical) {
                 VStack(alignment: .leading, spacing: 14) { content }
                     .padding(14)
@@ -538,7 +534,7 @@ private struct EditorPanel<Content: View, Footer: View>: View {
                 .overlay(alignment: .top) { Rectangle().fill(Palette.stroke).frame(height: 1) }
         }
         .clipShape(shape)
-        .background(PaperSurface(tint: module.tint, radius: 22))
+        .background(CardSurface(radius: 18))
     }
 }
 
@@ -594,12 +590,12 @@ private struct RemoveButton: View {
         } label: {
             HStack(spacing: 5) {
                 Image(systemName: "trash").font(.system(size: 12.5, weight: .semibold))
-                if armed.value { Text("Remove?").font(.system(size: 13, weight: .semibold, design: .rounded)).fixedSize() }
+                if armed.value { Text("Remove?").font(.system(size: 13, weight: .semibold)).fixedSize() }
             }
             .foregroundStyle(armed.value ? Color.white : Ink.coral)
             .padding(.horizontal, armed.value ? 12 : 0)
             .frame(minWidth: 30, minHeight: 30)
-            .background(Capsule().fill(armed.value ? AnyShapeStyle(Palette.coral.gradient) : AnyShapeStyle(Palette.coral.opacity(0.14))))
+            .background(Capsule().fill(armed.value ? Palette.coral : Palette.coral.opacity(0.14)))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)

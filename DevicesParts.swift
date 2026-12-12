@@ -48,10 +48,10 @@ enum DevicesParts {
         var body: some View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Text("\(number)")
-                    .font(.system(size: 11, weight: .bold, design: .rounded))
+                    .font(.system(size: 11, weight: .bold))
                     .foregroundStyle(.white)
                     .frame(width: 20, height: 20)
-                    .background(Circle().fill(tint.gradient))
+                    .background(Circle().fill(tint))
                     .alignmentGuide(.firstTextBaseline) { $0[VerticalAlignment.center] + 4.5 }
                 Text(text).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -84,28 +84,10 @@ enum DevicesParts {
 
         var body: some View {
             HStack {
-                Text(title).font(.system(size: 13, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
+                Text(title).font(.system(size: 13, weight: .semibold)).foregroundStyle(.secondary)
                 Spacer()
                 trailing
             }
-        }
-    }
-
-    /// A big faint glyph in a corner, like the ones on vivid tiles.
-    struct Watermark: View {
-        let symbol: String
-        var tint: Color
-        var size: CGFloat = 96
-        var opacity: Double = 0.07
-
-        var body: some View {
-            Image(systemName: symbol)
-                .font(.system(size: size, weight: .bold))
-                .foregroundStyle(tint.opacity(opacity))
-                .rotationEffect(.degrees(-12))
-                .offset(x: size * 0.18, y: size * 0.2)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
         }
     }
 

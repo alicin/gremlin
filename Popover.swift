@@ -2,8 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import SwiftUI
 
-// Gremlin's popover: a panel under the paw in the menu bar. It opens on Home, a board with a card for everything
-// Gremlin does, and a card's arrow swaps the board for that module's page.
+// Gremlin's popover: a panel under the paw in the menu bar. It opens on Home, a grid with a tile for everything
+// Gremlin does, and a tile swaps the grid for that module's wider page.
 
 @MainActor
 final class Navigator: ObservableObject {
@@ -11,14 +11,18 @@ final class Navigator: ObservableObject {
     @Published var selection: Module?
     /// The room under the menu bar on the screen the popover opened on.
     @Published var maxHeight = PopoverMetrics.height
+    /// Where the paw is across the popover's window, which Home stays centered under.
+    @Published var anchor = PopoverMetrics.width / 2
 
     func go(_ module: Module?) {
-        withAnimation(Motion.snappy) { selection = module }
+        selection = module
     }
 }
 
 enum PopoverMetrics {
+    /// A page's width, and the window's.
     static let width: CGFloat = 760
+    static let home: CGFloat = 440
     static let height: CGFloat = 664
     static let radius: CGFloat = 26
 }
@@ -133,8 +137,9 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
         let top = min(visible.maxY, anchor?.minY ?? visible.maxY) - 6
         // It may reach down over the Dock, which it floats above.
         navigator.maxHeight = top - screen.frame.minY - 8
-        // The window is as tall as the popover can get and never resizes, so the popover stays pinned under the menu
-        // bar and grows or shrinks downward. Clicks on the clear part below it go through.
+        navigator.anchor = center - x
+        // The window is as wide and tall as the popover can get and never resizes, so the popover stays pinned under
+        // the paw and grows or shrinks in place. Clicks on the clear part around it go through.
         window.setFrame(NSRect(x: x, y: top - navigator.maxHeight, width: PopoverMetrics.width, height: navigator.maxHeight), display: true)
     }
 
@@ -227,20 +232,22 @@ struct PopoverRoot: View {
     var resized: () -> Void = {}
 
     private var height: CGFloat {
-        let wanted = navigator.selection == nil ? HomeScreen.height(banners: HomeScreen.banners(model).count) : PopoverMetrics.height
+        let wanted = navigator.selection == nil ? HomeScreen.height(model) : PopoverMetrics.height
         return min(wanted, navigator.maxHeight)
     }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: PopoverMetrics.radius, style: .continuous)
+        let width = navigator.selection == nil ? PopoverMetrics.home : PopoverMetrics.width
         ScreenHost()
-            .frame(width: PopoverMetrics.width, height: height)
+            .frame(width: width, height: height, alignment: .topLeading)
             .background(PopoverBackdrop())
             .clipShape(shape)
             .overlay { shape.strokeBorder(Palette.stroke, lineWidth: 1) }
-            .animation(Motion.snappy, value: height)
+            .padding(.leading, min(max(0, navigator.anchor - width / 2), PopoverMetrics.width - width))
             .onChange(of: height) { _, _ in resized() }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .onChange(of: width) { _, _ in resized() }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .tint(Palette.accent)
             .environmentObject(model)
             .environmentObject(navigator)
@@ -254,25 +261,27 @@ struct PopoverRoot: View {
     }
 }
 
-/// The popover's own color with a few holographic blooms behind the cards.
+/// A heavy blur of what's behind the popover, under its own gray.
 private struct PopoverBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .topLeading) {
-                Palette.window
-                Group {
-                    Circle().fill(Palette.holoLilac).frame(width: 320, height: 320).offset(x: -150, y: -170)
-                    Circle().fill(Palette.holoPeach).frame(width: 300, height: 300).offset(x: geo.size.width - 170, y: -210)
-                    Circle().fill(Palette.holoMint).frame(width: 240, height: 240).offset(x: -120, y: geo.size.height - 140)
-                    Circle().fill(Palette.holoPink).frame(width: 280, height: 280).offset(x: geo.size.width * 0.36, y: geo.size.height - 110)
-                    Circle().fill(Palette.holoSky).frame(width: 240, height: 240).offset(x: geo.size.width - 130, y: geo.size.height - 170)
-                }
-                .blur(radius: 70)
-                .opacity(scheme == .dark ? 0.42 : 0.55)
-            }
+        ZStack {
+            Blur()
+            Palette.window
         }
+    }
+
+    private struct Blur: NSViewRepresentable {
+        func makeNSView(context: Context) -> NSVisualEffectView {
+            let view = NSVisualEffectView()
+            view.material = .popover
+            view.blendingMode = .behindWindow
+            view.state = .active
+            // A layer's corner radius doesn't clip a behind-window blur, a mask image does.
+            view.maskImage = .roundedMask(radius: PopoverMetrics.radius)
+            return view
+        }
+
+        func updateNSView(_ view: NSVisualEffectView, context: Context) {}
     }
 }
 
@@ -280,14 +289,15 @@ private struct ScreenHost: View {
     @EnvironmentObject private var navigator: Navigator
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
+        // Only the new content fades in. The popover takes its new size at once, like the blur behind it.
+        ZStack(alignment: .top) {
             screen
+                .frame(width: navigator.selection == nil ? PopoverMetrics.home : PopoverMetrics.width)
+                .frame(maxHeight: .infinity, alignment: .top)
                 .id(navigator.selection)
-                .transition(.asymmetric(
-                    insertion: .opacity.combined(with: .offset(y: 16)).combined(with: .scale(scale: 0.985, anchor: .top)),
-                    removal: .opacity.animation(.easeOut(duration: 0.12))))
+                .transition(.asymmetric(insertion: .opacity, removal: .identity))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .animation(.easeOut(duration: Motion.reduced ? 0 : 0.12), value: navigator.selection)
     }
 
     @ViewBuilder private var screen: some View {
@@ -313,15 +323,15 @@ private struct ScreenHost: View {
 
 // MARK: - Page frame
 
-/// A module's page: a band in the module's color holding the way back, its title and main actions, and the content
-/// below. Content that fits stays put so columns can reach the bottom; taller content scrolls.
+/// A module's page: one row holding the way back, its title and main actions, and the content below. Content that
+/// fits stays put so columns can reach the bottom; taller content scrolls.
 struct ScreenCard<Trailing: View, Content: View>: View {
     let module: Module
     var scrolls = true
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
 
-    static var band: CGFloat { 84 }
+    private static var inset: CGFloat { 14 }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -329,21 +339,18 @@ struct ScreenCard<Trailing: View, Content: View>: View {
             Group {
                 if scrolls {
                     ViewThatFits(in: .vertical) {
-                        content.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-                        ScrollView(.vertical) { content.padding(18) }.scrollIndicators(.automatic)
+                        padded.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                        ScrollView(.vertical) { padded }.scrollIndicators(.automatic)
                     }
                 } else {
-                    content.padding(18).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                    padded.frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
                 }
             }
         }
-        .background {
-            ZStack(alignment: .top) {
-                Palette.page
-                VividSurface(colors: module.fill, symbol: module == .settings ? "pawprint.fill" : module.symbol, radius: 0, glow: false)
-                    .frame(height: Self.band)
-            }
-        }
+    }
+
+    private var padded: some View {
+        content.padding([.horizontal, .bottom], Self.inset).padding(.top, 2)
     }
 }
 
@@ -353,54 +360,39 @@ struct ScreenHeader<Trailing: View>: View {
     @EnvironmentObject private var navigator: Navigator
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Button { navigator.go(nil) } label: {
                 Image(systemName: "chevron.left")
-                    .font(.system(size: 13, weight: .bold))
-                    .frame(width: 32, height: 32)
-                    .background(Circle().fill(.white.opacity(0.22)))
-                    .overlay(Circle().strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
+                    .font(.system(size: 12, weight: .semibold))
+                    .frame(width: 28, height: 28)
+                    .background(Circle().fill(Palette.well2))
                     .contentShape(Circle())
             }
             .buttonStyle(PressStyle())
             .help("Back to Home  ⌘[")
             .accessibilityLabel("Back to Home")
-            Group {
-                if module == .settings {
-                    AppIconView(size: 44)
-                } else {
-                    Image(systemName: module.symbol)
-                        .font(.system(size: 19, weight: .semibold))
-                        .frame(width: 42, height: 42)
-                        .background(RoundedRectangle(cornerRadius: 13, style: .continuous).fill(.white.opacity(0.22)))
-                        .overlay(RoundedRectangle(cornerRadius: 13, style: .continuous).strokeBorder(.white.opacity(0.35), lineWidth: 0.5))
-                }
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(module.title).font(.system(size: 22, weight: .bold, design: .rounded)).lineLimit(1)
-                Text(module.blurb).font(.system(size: 12.5, weight: .medium)).opacity(0.88).lineLimit(2)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(module.title).font(.system(size: 15, weight: .semibold)).lineLimit(1)
+                Text(module.blurb).font(.system(size: 11.5)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 12)
             trailing
         }
-        .foregroundStyle(.white)
-        .padding(.leading, 16)
-        .padding(.trailing, 20)
-        .frame(height: ScreenCard<Trailing, EmptyView>.band)
+        .padding(.horizontal, 14)
+        .frame(height: 56)
     }
 }
 
-/// A note for a page's header band, like the time Keep Awake ends.
+/// A note for a page's header, like the time Keep Awake ends.
 struct HeaderNote: View {
     let text: String
     var symbol = "clock.fill"
 
     var body: some View {
         Label(text, systemImage: symbol)
-            .font(.system(size: 13, weight: .semibold, design: .rounded))
-            .foregroundStyle(.white)
-            .padding(.horizontal, 14).frame(height: 32)
-            .background(Capsule().fill(.white.opacity(0.2)))
-            .overlay(Capsule().strokeBorder(.white.opacity(0.3), lineWidth: 0.5))
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(.secondary)
+            .padding(.horizontal, 11).frame(height: 26)
+            .background(Capsule().fill(Palette.well2))
     }
 }
