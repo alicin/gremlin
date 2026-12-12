@@ -69,18 +69,12 @@ struct TailscaleState: Equatable {
     var exitNodes: [Peer] { peers.filter(\.exitNodeOption) }
 }
 
-// The CLI comes with the Tailscale app. Calls time out, since `tailscale up` waits forever for a login.
-enum TailscaleCLI {
-    static let paths = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"]
-
-    static var binary: String? { paths.first { FileManager.default.isExecutableFile(atPath: $0) } }
-
-    static func run(_ arguments: [String], timeout: TimeInterval = 12) async -> (ok: Bool, output: String) {
-        guard let binary else { return (false, "Tailscale isn't installed.") }
-        return await withCheckedContinuation { continuation in
+enum Command {
+    static func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 12) async -> (ok: Bool, output: String) {
+        await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
-                process.executableURL = URL(fileURLWithPath: binary)
+                process.executableURL = URL(fileURLWithPath: path)
                 process.arguments = arguments
                 let pipe = Pipe()
                 process.standardOutput = pipe
@@ -99,6 +93,22 @@ enum TailscaleCLI {
                 continuation.resume(returning: (process.terminationReason == .exit && process.terminationStatus == 0, output))
             }
         }
+    }
+
+    static func firstLine(_ text: String) -> String {
+        text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+    }
+}
+
+// The CLI comes with the Tailscale app. Calls time out, since `tailscale up` waits forever for a login.
+enum TailscaleCLI {
+    static let paths = ["/Applications/Tailscale.app/Contents/MacOS/Tailscale", "/usr/local/bin/tailscale", "/opt/homebrew/bin/tailscale"]
+
+    static var binary: String? { paths.first { FileManager.default.isExecutableFile(atPath: $0) } }
+
+    static func run(_ arguments: [String], timeout: TimeInterval = 12) async -> (ok: Bool, output: String) {
+        guard let binary else { return (false, "Tailscale isn't installed.") }
+        return await Command.run(binary, arguments, timeout: timeout)
     }
 
     static func status() async -> TailscaleState? {
@@ -163,17 +173,22 @@ final class VPN: ObservableObject {
     @Published var tailscale: TailscaleState?
     @Published private(set) var tailscaleBusy = false
     @Published private(set) var problem: String?
+    @Published private(set) var firefox = FirefoxProxyState()
+    @Published private(set) var firefoxBusy = false
 
     static let wireGuardApp = URL(fileURLWithPath: "/Applications/WireGuard.app")
     static let tailscaleApp = URL(fileURLWithPath: "/Applications/Tailscale.app")
     static let menuBarSettings = URL(string: "x-apple.systempreferences:com.apple.ControlCenter-Settings.extension")!
     nonisolated static let tailscaleWanted = "tailscaleWanted"
+    nonisolated static let lastTunnel = "lastVPNTunnel"
 
     private let readTailscale: () async -> TailscaleState?
     private var preferences: SCPreferences?
     private var connections: [String: SCNetworkConnection] = [:]
     private var since: [String: Date] = [:]
     private var checkingTailscale = false
+    private var firefoxTraced: Date?
+    private var firefoxWatch: Task<Void, Never>?
 
     init(readTailscale: @escaping () async -> TailscaleState? = { await TailscaleCLI.status() }) {
         self.readTailscale = readTailscale
@@ -198,9 +213,17 @@ final class VPN: ObservableObject {
         SCPreferencesScheduleWithRunLoop(preferences, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue)
         reload()
         restoreTailscale()
+        firefoxWatch = Task { [weak self] in
+            while !Task.isCancelled {
+                await self?.keepFirefoxProxyRunning()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
     }
 
     func stop() {
+        firefoxWatch?.cancel()
+        firefoxWatch = nil
         for connection in connections.values { SCNetworkConnectionUnscheduleFromRunLoop(connection, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) }
         connections = [:]
         if let preferences { SCPreferencesUnscheduleFromRunLoop(preferences, CFRunLoopGetMain(), CFRunLoopMode.commonModes.rawValue) }
@@ -226,9 +249,25 @@ final class VPN: ObservableObject {
         tunnel.app == .tailscale ? setTailscale(!tailscaleOn) : (tunnel.state == .off ? connect(tunnel) : disconnect(tunnel))
     }
 
+    /// Whether a tunnel other than Tailscale is on: what Home's VPN switch shows.
+    var tunnelsOn: Bool { others.contains { $0.state == .on } }
+
+    /// Home's VPN switch: off disconnects every tunnel but Tailscale, on connects the one last connected.
+    func setTunnels(_ on: Bool) {
+        if on {
+            let last = UserDefaults.standard.string(forKey: Self.lastTunnel)
+            if let tunnel = others.first(where: { $0.name == last }) ?? others.first(where: { $0.app == .wireguard }) ?? others.first {
+                connect(tunnel)
+            }
+        } else {
+            for tunnel in others where tunnel.state != .off { disconnect(tunnel) }
+        }
+    }
+
     func connect(_ tunnel: VPNTunnel) {
         guard let connection = connections[tunnel.id] else { return }
         problem = nil
+        UserDefaults.standard.set(tunnel.name, forKey: Self.lastTunnel)
         Log.write("Connecting the VPN \(tunnel.name)")
         if !SCNetworkConnectionStart(connection, nil, false) {
             problem = "Couldn't connect \(tunnel.name): \(String(cString: SCErrorString(SCError())))"
@@ -311,10 +350,57 @@ final class VPN: ObservableObject {
         Log.write(peer.map { "Using \($0.name) as the Tailscale exit node" } ?? "Stopped using a Tailscale exit node")
         Task {
             let result = await TailscaleCLI.run(["set", "--exit-node=\(peer?.address ?? "")"])
-            if !result.ok { problem = Self.firstLine(result.output) }
+            if !result.ok { problem = Command.firstLine(result.output) }
             tailscale = await readTailscale()
             tailscaleBusy = false
         }
+    }
+
+    /// Reads which server Firefox's wireproxy uses, and where it exits at most once a minute, since that goes over the network.
+    func checkFirefox() {
+        guard !firefoxBusy else { return }
+        var state = FirefoxProxy.read()
+        if state.current == firefox.current {
+            state.exit = firefox.exit
+            state.exitChecked = firefox.exitChecked
+        } else {
+            firefoxTraced = nil
+        }
+        if state != firefox { firefox = state }
+        guard state.unavailable == nil, state.current != nil, firefoxTraced.map({ Date().timeIntervalSince($0) > 60 }) ?? true else { return }
+        firefoxTraced = Date()
+        let current = state.current
+        Task {
+            let exit = await FirefoxProxy.trace(attempts: 1)
+            guard !firefoxBusy, firefox.current == current else { return }
+            firefox.exit = exit
+            firefox.exitChecked = true
+        }
+    }
+
+    func useFirefoxServer(_ server: String) {
+        guard !firefoxBusy, server != firefox.current else { return }
+        firefoxBusy = true
+        problem = nil
+        Log.write("Switching Firefox's VPN to \(FirefoxProxy.title(of: server))")
+        Task {
+            let result = await FirefoxProxy.use(server)
+            if let failure = result.problem {
+                problem = failure
+                Log.write(failure)
+            }
+            var state = FirefoxProxy.read()
+            state.exit = result.exit
+            state.exitChecked = true
+            firefox = state
+            firefoxTraced = Date()
+            firefoxBusy = false
+        }
+    }
+
+    private func keepFirefoxProxyRunning() async {
+        guard !firefoxBusy, FirefoxProxy.read().unavailable == nil, let done = await FirefoxProxy.keepRunning() else { return }
+        Log.write(done)
     }
 
     func copy(_ text: String) {
@@ -399,10 +485,6 @@ final class VPN: ObservableObject {
             return "Tailscale isn't running. Open the Tailscale app once, then try again."
         }
         if output.contains("To authenticate") || output.contains("NeedsLogin") { return "Tailscale needs you to log in. Open the Tailscale app to do it." }
-        return firstLine(output).isEmpty ? "Tailscale didn't \(on ? "start" : "stop")." : firstLine(output)
-    }
-
-    private static func firstLine(_ text: String) -> String {
-        text.split(whereSeparator: \.isNewline).first.map(String.init) ?? text
+        return Command.firstLine(output).isEmpty ? "Tailscale didn't \(on ? "start" : "stop")." : Command.firstLine(output)
     }
 }

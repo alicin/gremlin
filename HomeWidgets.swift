@@ -291,13 +291,14 @@ private struct TileMenu<Items: View>: View {
     }
 }
 
-struct HomeTile<Lead: View>: View {
+struct HomeTile<Lead: View, Trail: View>: View {
     let module: Module
     let value: String
     var live = false
     var warn = false
     var help = ""
     @ViewBuilder var lead: Lead
+    @ViewBuilder var trail: Trail
     @EnvironmentObject private var navigator: Navigator
 
     var body: some View {
@@ -317,11 +318,18 @@ struct HomeTile<Lead: View>: View {
             .buttonStyle(.plain)
             .help(help.isEmpty ? "Open \(module.title)" : help)
             .accessibilityLabel("\(module.title), \(value)")
+            trail
         }
         .padding(.leading, 11)
         .padding(.trailing, 8)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(CardSurface(tint: warn ? Palette.warn : live ? module.tint : nil))
+    }
+}
+
+extension HomeTile where Trail == EmptyView {
+    init(module: Module, value: String, live: Bool = false, warn: Bool = false, help: String = "", @ViewBuilder lead: () -> Lead) {
+        self.init(module: module, value: value, live: live, warn: warn, help: help, lead: lead, trail: { EmptyView() })
     }
 }
 
@@ -584,10 +592,6 @@ struct HomeVPNTile: View {
         HomeTile(module: .vpn, value: value, live: !on.isEmpty) {
             if all.isEmpty {
                 TileButton(module: .vpn, label: "Open VPN") { navigator.go(.vpn) }
-            } else if all.count == 1 {
-                TileButton(module: .vpn, on: !on.isEmpty, busy: busy, label: on.isEmpty ? "Turn \(all[0].name) on" : "Turn \(all[0].name) off") {
-                    if !busy { vpn.toggle(all[0]) }
-                }
             } else {
                 TileMenu(module: .vpn, on: !on.isEmpty, busy: busy, label: "Switch a tunnel on or off") {
                     ForEach(all) { tunnel in
@@ -596,7 +600,25 @@ struct HomeVPNTile: View {
                     }
                 }
             }
+        } trail: {
+            VStack(alignment: .trailing, spacing: 5) {
+                if vpn.tailscaleInstalled || vpn.tailscaleTunnel != nil {
+                    switchLine("Tailscale", on: vpn.tailscaleOn, busy: vpn.tailscaleBusy) { vpn.setTailscale(!vpn.tailscaleOn) }
+                }
+                if !vpn.others.isEmpty {
+                    switchLine("VPN", on: vpn.tunnelsOn, busy: vpn.others.contains(where: \.busy)) { vpn.setTunnels(!vpn.tunnelsOn) }
+                }
+            }
         }
+    }
+
+    private func switchLine(_ title: String, on: Bool, busy: Bool, action: @escaping () -> Void) -> some View {
+        HStack(spacing: 5) {
+            Text(title).font(.system(size: 10.5, weight: .medium)).foregroundStyle(.secondary).fixedSize()
+            ToggleSwitch(isOn: on, tint: Module.vpn.tint, small: true, label: title) { if !busy { action() } }
+                .opacity(busy ? 0.5 : 1)
+        }
+        .help(title == "VPN" ? "Turn the WireGuard tunnel last used on, or every tunnel off" : "Turn Tailscale on or off")
     }
 }
 

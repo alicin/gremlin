@@ -32,6 +32,7 @@ struct VPNScreen: View {
         .task {
             while !Task.isCancelled {
                 vpn.refresh()
+                vpn.checkFirefox()
                 try? await Task.sleep(for: .seconds(8))
             }
         }
@@ -265,6 +266,7 @@ private struct TunnelsWell: View {
                         .font(.system(size: 12.5)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 ForEach(wireguard) { TunnelRow(tunnel: $0) }
+                FirefoxRow()
             }
             if !other.isEmpty {
                 DevicesParts.Heading(title: "Other VPNs") { EmptyView() }.padding(.top, 6)
@@ -290,6 +292,55 @@ private struct TunnelRow: View {
             }
         }
         .animation(Motion.snappy, value: tunnel.state)
+    }
+}
+
+// Firefox's own WireGuard, through wireproxy, apart from the system tunnels above.
+private struct FirefoxRow: View {
+    @EnvironmentObject private var vpn: VPN
+
+    var body: some View {
+        let state = vpn.firefox
+        Row(symbol: "globe", tint: state.exit != nil && !vpn.firefoxBusy ? Palette.ocean : Palette.slate, title: "Firefox", detail: detail(state)) {
+            if vpn.firefoxBusy {
+                DevicesParts.Spinner(tint: Palette.ocean, size: 18, line: 2.25)
+            } else if state.unavailable == nil, !state.servers.isEmpty {
+                FirefoxServerMenu(state: state)
+            }
+        }
+        .help(state.exit.map { "Firefox goes out through wireproxy and exits at \($0.ip)" } ?? "Firefox goes out through wireproxy on 127.0.0.1:1080")
+    }
+
+    private func detail(_ state: FirefoxProxyState) -> String {
+        if let unavailable = state.unavailable { return "Unavailable: \(unavailable)" }
+        if vpn.firefoxBusy { return "Switching…" }
+        if state.servers.isEmpty { return "No wg-firefox-*.conf in ~/.config/wireproxy" }
+        guard state.current != nil else { return "wireproxy.conf doesn't name a wg-firefox server" }
+        if let exit = state.exit { return "Exits in \(exit.place)" }
+        return state.exitChecked ? "Not reaching the internet through wireproxy" : "Checking…"
+    }
+}
+
+private struct FirefoxServerMenu: View {
+    let state: FirefoxProxyState
+    @EnvironmentObject private var vpn: VPN
+
+    var body: some View {
+        Menu {
+            ForEach(state.servers, id: \.self) { server in
+                Toggle(FirefoxProxy.title(of: server), isOn: Binding(get: { server == state.current }, set: { _ in vpn.useFirefoxServer(server) }))
+            }
+        } label: {
+            HStack(spacing: 4) {
+                Text(state.current.map(FirefoxProxy.title(of:)) ?? "Choose")
+                Image(systemName: "chevron.up.chevron.down").font(.system(size: 9, weight: .bold))
+            }
+            .font(.system(size: 12.5, weight: .medium))
+        }
+        .menuStyle(.button)
+        .buttonStyle(CapsuleButton(neutral: true))
+        .menuIndicator(.hidden)
+        .fixedSize()
     }
 }
 
