@@ -311,6 +311,7 @@ struct HomeTile<Lead: View, Trail: View>: View {
                         .font(.system(size: 11))
                         .foregroundStyle(warn ? AnyShapeStyle(Ink.amber) : AnyShapeStyle(.secondary))
                         .lineLimit(1)
+                        .minimumScaleFactor(0.88)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
@@ -588,7 +589,7 @@ struct HomeVPNTile: View {
         let all = vpn.tunnels
         let on = all.filter(isOn)
         let busy = all.contains(where: isBusy)
-        let value = all.isEmpty ? "No tunnels yet" : on.isEmpty ? "All off" : on.map(\.name).joined(separator: ", ")
+        let value = all.isEmpty ? "No tunnels yet" : on.isEmpty ? "All off" : on.count == 1 ? on[0].name : "\(on.count) on"
         HomeTile(module: .vpn, value: value, live: !on.isEmpty) {
             if all.isEmpty {
                 TileButton(module: .vpn, label: "Open VPN") { navigator.go(.vpn) }
@@ -712,9 +713,8 @@ struct HomeCablesTile: View {
 
     private func value(plugged: [PortStory], held: [PortStory]) -> String {
         guard !plugged.isEmpty else { return "Nothing plugged in" }
-        let what = held.isEmpty ? plugged.map(\.name).joined(separator: ", ")
-            : held.count == 1 ? "\(held[0].name) is held back" : "\(held.count) are held back"
-        return [watts, what].compactMap { $0 }.joined(separator: " · ")
+        if !held.isEmpty { return held.count == 1 ? "\(held[0].name) is held back" : "\(held.count) are held back" }
+        return [watts, plugged.map(\.name).joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")
     }
 }
 
@@ -942,7 +942,7 @@ struct HomeLinksTile: View {
     var body: some View {
         if links.isDefault {
             let today = links.recent.filter { Calendar.current.isDateInToday($0.date) }.count
-            HomeTile(module: .links, value: "\(today == 1 ? "1 link" : "\(today) links") today · \(links.title(of: links.primary))") {
+            HomeTile(module: .links, value: "\(links.title(of: links.primary)) · \(today) today") {
                 TileMenu(module: .links, label: "Pick where links open") {
                     Section("Open links in") {
                         ForEach(links.shownTargets) { target in

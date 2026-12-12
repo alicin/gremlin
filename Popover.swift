@@ -17,6 +17,13 @@ final class Navigator: ObservableObject {
     func go(_ module: Module?) {
         selection = module
     }
+
+    /// For a popover that's closed. A page change animated in a hidden window can leave the old page drawn under the new one.
+    func jump(_ module: Module?) {
+        var quiet = Transaction()
+        quiet.disablesAnimations = true
+        withTransaction(quiet) { selection = module }
+    }
 }
 
 enum PopoverMetrics {
@@ -68,9 +75,9 @@ final class GremlinPopover: NSObject, NSWindowDelegate {
     func show(_ module: Module? = nil, page: Bool = false) {
         let rested = !isOpen && Date().timeIntervalSince(closedAt) > Self.keeps
         if page {
-            navigator.selection = module
+            isOpen ? navigator.go(module) : navigator.jump(module)
         } else if rested {
-            navigator.selection = nil
+            navigator.jump(nil)
         }
         if !isOpen, rested || stale { retire() }
         onOpen?()
