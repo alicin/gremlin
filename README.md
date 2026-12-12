@@ -36,7 +36,7 @@
 </p>
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.jpg"><img src="docs/hero-light.jpg" width="100%" alt="Gremlin open under the paw in the menu bar: Home, a board of live widgets for recording, Keep Awake, displays, drives, tools, Universal Control, VPN, meetings, links, cables, the iPad, scrolling, restart and fixes"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/hero-dark.jpg"><img src="docs/hero-light.jpg" width="720" alt="Gremlin open under the paw in the menu bar: Home, a grid of tiles for recording, Keep Awake, VPN, Universal Control, tools, cables, meetings, fixes, the iPad, drives, displays, scrolling, links and restart, each tinted when its thing is on or needs a look"></picture>
 </p>
 
 Click the paw in the menu bar and Gremlin opens under it on **Home**, a grid with a tile for every utility. A tile is gray until its utility is on or needs a look, and then takes that utility's color. The circle on a tile acts in place: it switches the thing on or off, or opens a short menu when there's more than one switch. The rest of the tile opens that utility's page in the same place, and the arrow at the top of a page, <kbd>Esc</kbd> or <kbd>⌘</kbd><kbd>[</kbd> goes back. The gear or <kbd>⌘</kbd><kbd>,</kbd> opens Settings, and the button beside it quits Gremlin.
@@ -334,7 +334,7 @@ Each drive runs `ssh -s <host> sftp` and speaks SFTP over it. Gremlin hands thos
 Switch Tailscale and your WireGuard tunnels on and off from Gremlin, so their own menu bar icons can go.
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/vpn-dark.jpg"><img src="docs/vpn-light.jpg" width="100%" alt="The VPN page: Tailscale connected with this Mac's address, the exit node and the tailnet's devices, and two WireGuard tunnels, one connected"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="docs/vpn-dark.jpg"><img src="docs/vpn-light.jpg" width="100%" alt="The VPN page: Tailscale connected with this Mac's address, the exit node and the tailnet's devices, two WireGuard tunnels, one connected, and the server Firefox goes out through"></picture>
 </p>
 
 - **Tailscale.** A switch that does what Tailscale's own does (`tailscale up` and `down`), this Mac's tailnet address to copy, the exit node when your tailnet offers one, and every device with whether it's online. Click a device to copy its address, or right-click for its name. It uses the CLI that comes with the Tailscale app, and **Open Tailscale** is there for logging in or switching accounts.
