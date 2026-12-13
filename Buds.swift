@@ -39,6 +39,7 @@ final class Buds: NSObject, ObservableObject {
     private var started: Set<pid_t> = []
     /// The phone's players by name, with the phone they're on and whether they play.
     private var phonePlayers: [String: (id: String, playing: Bool)] = [:]
+    private var handedToPhoneAt = Date.distantPast
 
     init(link: PeerLink, phones: KDEConnect) {
         self.link = link
@@ -307,6 +308,7 @@ final class Buds: NSObject, ObservableObject {
 
     /// The play/pause key goes to whatever app macOS has as Now Playing. Posting it needs Accessibility.
     private static func pressPlayPause() {
+        guard CGPreflightPostEventAccess() else { return Log.write("Buds: can't pause this Mac without Accessibility") }
         for down in [true, false] {
             let flags = NSEvent.ModifierFlags(rawValue: down ? 0xA00 : 0xB00)
             let data = (16 << 16) | ((down ? 0xA : 0xB) << 8)
@@ -335,10 +337,14 @@ final class Buds: NSObject, ObservableObject {
             return
         }
         guard let player = body["player"] as? String, let playing = body["isPlaying"] as? Bool else { return }
-        let was = phonePlayers[player]?.playing ?? false
+        // The first report after connecting is where the player already was, not a start.
+        let was = phonePlayers[player]?.playing ?? playing
         phonePlayers[player] = (id, playing)
         if playing != was { Log.write("Buds: \(player) on the phone \(playing ? "is playing" : "stopped")") }
-        guard playing, !was, enabled, device?.isConnected() == true, macPlaying else { return }
+        // The Play sent below restarts the player after the buds paused it, and isn't a new start.
+        guard playing, !was, enabled, device?.isConnected() == true, macPlaying,
+              Date().timeIntervalSince(handedToPhoneAt) > 5 else { return }
+        handedToPhoneAt = Date()
         // The buds pause the phone's player when they refuse it, so it plays again once this Mac is quiet.
         Log.write("Buds: \(player) started on the phone, pausing this Mac")
         Self.pressPlayPause()
