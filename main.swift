@@ -42,11 +42,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let phones = KDEConnect()
     private lazy var phoneClipboard = PhoneClipboard(phones: phones)
     private lazy var phoneFiles = PhoneFiles(phones: phones, links: links, clipboard: phoneClipboard)
+    private lazy var buds = Buds(link: link, phones: phones)
     private lazy var services = ServicesProvider(links: links, files: phoneFiles)
     private lazy var pawDrop = PawDrop { [weak self] urls in self?.phoneFiles.send(urls, near: self?.statusItem.button) }
     private lazy var cableToast = CableToast(cables: cables)
     private var cablesQuietUntil = Date.distantPast
-    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles)
+    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles, buds: buds)
     private let recordings = Recordings()
     private lazy var popover = GremlinPopover(model: model, recordings: recordings) { [weak self] in self?.statusItem.button }
     private lazy var shelf = Shelf(model: model, recordings: recordings)
@@ -61,10 +62,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registered[AppSwitch.offerToRecordCalls] = true
         registered[AppSwitch.phoneClipboardOut] = true
         registered[AppSwitch.phoneClipboardIn] = true
+        registered[AppSwitch.budsFollow] = true
         defaults.register(defaults: registered)
         keepLoginItem()
 
         pluck.start()
+        HotKeys.shared.register(kVK_ANSI_B, controlKey | optionKey | cmdKey, name: "ctrl+opt+cmd+B") { [weak self] in
+            self?.buds.take(manual: true)
+        }
         HotKeys.shared.register(kVK_ANSI_F, controlKey | optionKey | cmdKey, name: "ctrl+opt+cmd+F") { [weak self] in
             self?.focus.fix()
         }
@@ -112,7 +117,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         watcher.onChange = { [weak self] in self?.refresh() }
         watcher.link = link
         link.localUCID = { [weak self] in self?.watcher.selfID }
-        link.onRequest = { [weak self] message in self?.watcher.handle(message) ?? Message(type: "reply") }
+        link.onRequest = { [weak self] message in
+            guard let self else { return Message(type: "reply") }
+            return message.type.hasPrefix("buds.") ? MainActor.assumeIsolated { self.buds.handle(message) } : self.watcher.handle(message)
+        }
         link.onChange = { [weak self] in
             self?.remoteStatus = nil
             self?.refresh()
@@ -125,6 +133,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         cables.start()
         phoneClipboard.start()
         phoneFiles.start()
+        buds.start()
         phones.start()
         for item in switches where defaults.bool(forKey: item.key) {
             item.feature.start()
@@ -309,7 +318,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var states = Dictionary(uniqueKeysWithValues: switches.map { ($0.key, defaults.bool(forKey: $0.key)) })
-        for key in [AppSwitch.offerToRecordCalls, AppSwitch.phoneClipboardOut, AppSwitch.phoneClipboardIn] {
+        for key in [AppSwitch.offerToRecordCalls, AppSwitch.phoneClipboardOut, AppSwitch.phoneClipboardIn, AppSwitch.budsFollow] {
             states[key] = defaults.bool(forKey: key)
         }
         model.switches = states

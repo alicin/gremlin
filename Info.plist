@@ -64,6 +64,8 @@
 	<array>
 		<string>NSUserActivityTypeBrowsingWeb</string>
 	</array>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Gremlin moves your Pixel Buds between your Macs.</string>
 	<key>NSServices</key>
 	<array>
 		<dict>

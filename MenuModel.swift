@@ -136,8 +136,9 @@ final class MenuModel: ObservableObject {
     let phones: KDEConnect
     let clipboard: PhoneClipboard
     let files: PhoneFiles
+    let buds: Buds
 
-    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, cables: Cables, phones: KDEConnect, clipboard: PhoneClipboard, files: PhoneFiles) {
+    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, cables: Cables, phones: KDEConnect, clipboard: PhoneClipboard, files: PhoneFiles, buds: Buds) {
         self.links = links
         self.drives = drives
         self.displays = displays
@@ -147,6 +148,7 @@ final class MenuModel: ObservableObject {
         self.phones = phones
         self.clipboard = clipboard
         self.files = files
+        self.buds = buds
     }
 }
 
@@ -158,4 +160,5 @@ enum AppSwitch {
     static let offerToRecordCalls = "offerToRecordCalls"
     static let phoneClipboardOut = "phoneClipboardOut"
     static let phoneClipboardIn = "phoneClipboardIn"
+    static let budsFollow = "budsFollow"
 }

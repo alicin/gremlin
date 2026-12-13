@@ -17,6 +17,7 @@ struct SettingsScreen: View {
         ("Connect the iPad", "⌃⌥⌘S"),
         ("Open the copied link", "⌃⌥⌘L"),
         ("Show the shelf", "⌃⌥⌘G"),
+        ("Bring the Pixel Buds here", "⌃⌥⌘B"),
     ]
     private static let inPopover = [("Back to Home", "⌘["), ("Settings", "⌘,"), ("Close", "⌘W")]
 

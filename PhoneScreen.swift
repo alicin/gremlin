@@ -8,7 +8,7 @@ struct PhoneScreen: View {
     @EnvironmentObject private var model: MenuModel
 
     var body: some View {
-        PhoneContent(phones: model.phones, clipboard: model.clipboard, files: model.files)
+        PhoneContent(phones: model.phones, clipboard: model.clipboard, files: model.files, buds: model.buds)
     }
 }
 
@@ -16,6 +16,7 @@ private struct PhoneContent: View {
     @ObservedObject var phones: KDEConnect
     @ObservedObject var clipboard: PhoneClipboard
     @ObservedObject var files: PhoneFiles
+    @ObservedObject var buds: Buds
 
     var body: some View {
         ScreenCard(module: .phone) {
@@ -25,6 +26,7 @@ private struct PhoneContent: View {
                 DevicesPanel(phones: phones, clipboard: clipboard, files: files)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 VStack(spacing: 14) {
+                    BudsPanel(buds: buds)
                     AwayPanel(phones: phones)
                     Well("Setting up a phone", fill: true) {
                         VStack(alignment: .leading, spacing: 11) {
@@ -194,6 +196,62 @@ private struct AwayPanel: View {
                         draft.value = ""
                     }
             }
+        }
+    }
+}
+
+private struct BudsPanel: View {
+    @ObservedObject var buds: Buds
+    @EnvironmentObject private var model: MenuModel
+
+    var body: some View {
+        let on = model.switches[AppSwitch.budsFollow] ?? false
+        Well("Pixel Buds", trailing: "⌃⌥⌘B") {
+            VStack(spacing: 14) {
+                Row(symbol: "earbuds", tint: tint, title: title, detail: buds.note ?? detail) {
+                    if case .here = buds.place {
+                        EmptyView()
+                    } else if buds.name != nil {
+                        Button("Bring here") { buds.take(manual: true) }
+                            .buttonStyle(CapsuleButton(neutral: true))
+                            .disabled({ if case .moving = buds.place { true } else { false } }())
+                    }
+                }
+                Row(symbol: "arrow.left.arrow.right", tint: on ? Palette.mint : Palette.slate, title: "Follow the Mac in use",
+                    detail: "When audio starts on a Mac, the buds move there") {
+                    ToggleSwitch(isOn: on, tint: Palette.accent, label: "Follow the Mac in use") {
+                        model.perform(.setSwitch(AppSwitch.budsFollow, !on))
+                    }
+                }
+            }
+        }
+    }
+
+    private var title: String {
+        switch buds.place {
+        case .unknown: "No Pixel Buds found"
+        case .here: "On this Mac"
+        case .otherMac(let mac): "On \(mac)"
+        case .away: "Not on a Mac"
+        case .moving(let step): step
+        }
+    }
+
+    private var detail: String {
+        switch buds.place {
+        case .unknown: buds.bluetoothAllowed ? "Pair them in Bluetooth settings" : "Allow Gremlin in Privacy & Security › Bluetooth"
+        case .here: buds.phoneCall ? "The phone is on a call" : "The phone keeps its own connection"
+        case .otherMac: "Audio starting here brings them over"
+        case .away: "With the phone, or in their case"
+        case .moving: "Every move plays the buds' connect sounds"
+        }
+    }
+
+    private var tint: Color {
+        switch buds.place {
+        case .here: Palette.mint
+        case .moving: Palette.gold
+        default: Palette.slate
         }
     }
 }

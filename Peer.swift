@@ -27,7 +27,7 @@ private struct Envelope: Codable {
     var mac: Data?
 }
 
-// Lets the Gremlins on two Macs ask each other for their Universal Control status and to reset it.
+// Lets the Gremlins on two Macs ask each other for their Universal Control status and to reset it, and pass the Pixel Buds.
 // Only a fixed set of message types exists, and everything after pairing is signed with the shared secret.
 final class PeerLink {
     struct Paired: Codable {
