@@ -90,6 +90,7 @@ private struct ShelfModuleCard: View {
         case .universalControl:
             if case .paired(let name, _) = model.pairing { return "Paired with \(name)" }
             return "Not paired with another Mac"
+        case .phone: return "Through the KDE Connect app"
         case .links:
             let rules = links.config.rules.count
             return "\(rules) \(rules == 1 ? "rule" : "rules")" + (links.config.removeTracking ? " · tracking removed" : "")
@@ -118,6 +119,7 @@ private struct ShelfModuleBody: View {
         case .fixes: ShelfFixesBody(s: s, model: s.model)
         case .ipad: ShelfIPadBody(s: s, model: s.model)
         case .universalControl: ShelfUCBody(s: s, model: s.model)
+        case .phone: ShelfPhoneBody(s: s, phones: s.model.phones)
         case .links: ShelfLinksBody(links: s.model.links)
         case .drives: ShelfDrivesBody(s: s, drives: s.model.drives)
         case .scrolling: ShelfScrollingBody(scrolling: s.model.scrolling)
@@ -142,6 +144,7 @@ private struct ShelfPeek: View {
         case .fixes: ["Restarts a stuck Notification Center", "Watches Universal Control", "Gives focus back to the front window"]
         case .ipad: ["Connect with ⌃⌥⌘S from anywhere", "Takes the iPad from another Mac", "Same calls as Control Center"]
         case .universalControl: ["Spots the moment it gives up", "Resets it, then tries again later", "Paired Macs can reset each other"]
+        case .phone: ["Pairs with the stock KDE Connect app", "At home, and over Tailscale when away", "Ping it to find it"]
         case .links: ["Rules by site and by app", "Strips tracking on the way", "Zoom and Figma links open in their apps"]
         case .drives: ["Any server you can ssh into", "Shows up in Finder like a disk", "Nothing to install on either end"]
         case .scrolling: ["A direction for each mouse and trackpad", "Natural trackpad, standard mouse", "Lights up the device you're scrolling"]
@@ -965,6 +968,39 @@ private struct ShelfUCBody: View {
     private var isPaired: Bool {
         if case .paired = model.pairing { return true }
         return false
+    }
+}
+
+private struct ShelfPhoneBody: View {
+    @ObservedObject var s: ShelfState
+    @ObservedObject var phones: KDEConnect
+
+    var body: some View {
+        let paired = phones.devices.filter(\.paired)
+        let phone = paired.first(where: \.online) ?? paired.first
+        VStack(spacing: 11) {
+            Image(systemName: "smartphone")
+                .font(.system(size: 40, weight: .light))
+                .frame(width: 86, height: 86)
+                .background(ShelfMetrics.paperTint, in: Circle())
+                .padding(.top, 2)
+            HStack(spacing: 6) {
+                Circle().fill(phone?.online == true ? Palette.good : Color.gray).frame(width: 6, height: 6)
+                Text(phone.map { $0.online ? "\($0.name) · connected" : "\($0.name) · away" } ?? "No phone paired")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+            }
+            if let phone, phone.online {
+                Button("Ping \(phone.name)") { phones.ping(phone.id) }
+                    .buttonStyle(ShelfPill(kind: .tint(Palette.gold), height: 28))
+            } else {
+                Button("Open in Gremlin") { s.openInGremlin(.phone) }
+                    .buttonStyle(ShelfPill(kind: .soft, height: 28))
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.top, 12)
     }
 }
 
@@ -2018,6 +2054,7 @@ struct ShelfModulePage: View {
             case .fixes: ShelfFixesPage(s: s, model: s.model)
             case .ipad: ShelfIPadPage(s: s, model: s.model)
             case .universalControl: ShelfUCPage(s: s, model: s.model)
+            case .phone: ShelfPhonePage(s: s, phones: s.model.phones)
             case .links: ShelfLinksPage(s: s, links: s.model.links)
             case .drives: ShelfDrivesPage(s: s, drives: s.model.drives)
             case .scrolling: ShelfScrollingPage(s: s, scrolling: s.model.scrolling)
@@ -2397,6 +2434,40 @@ private struct ShelfIPadPage: View {
         ShelfSub(s, "calls", "Built on Sidecar", status: "Same as Control Center", symbol: "display", tint: Palette.grape, index: 2) {
             ShelfNote(text: "It uses the calls behind the Displays menu. If a macOS update changes them, the card hides instead of misbehaving.")
                 .padding(13)
+        }
+    }
+}
+
+private struct ShelfPhonePage: View {
+    @ObservedObject var s: ShelfState
+    @ObservedObject var phones: KDEConnect
+
+    var body: some View {
+        let paired = phones.devices.filter(\.paired)
+        if paired.isEmpty {
+            ShelfSub(s, "setup", "No phone paired", status: "Pair one in Gremlin", symbol: "smartphone", tint: Palette.gold, width: 260) {
+                VStack(alignment: .leading, spacing: 12) {
+                    ShelfNote(text: "Open KDE Connect on the phone, then pair it on Gremlin's Phone page.", size: 12)
+                    Spacer(minLength: 0)
+                    Button("Open in Gremlin") { s.openInGremlin(.phone) }.buttonStyle(ShelfPill(kind: .tint(Palette.gold)))
+                }
+                .padding(14)
+            }
+        }
+        ForEach(Array(paired.enumerated()), id: \.element.id) { index, phone in
+            ShelfSub(s, "phone-\(phone.id)", phone.name, status: phone.online ? (phone.overTailnet ? "Over Tailscale" : "Nearby") : "Away",
+                     symbol: phone.symbol, tint: Palette.gold, width: 214, index: index + 1) {
+                VStack(spacing: 12) {
+                    Image(systemName: phone.symbol)
+                        .font(.system(size: 34, weight: .light))
+                        .frame(width: 84, height: 84)
+                        .background(ShelfMetrics.paperTint, in: Circle())
+                    if phone.online {
+                        Button("Ping") { phones.ping(phone.id) }.buttonStyle(ShelfPill(kind: .tint(Palette.gold)))
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
         }
     }
 }

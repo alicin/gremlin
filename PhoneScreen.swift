@@ -1,0 +1,191 @@
+import AppKit
+import SwiftUI
+
+private typealias Row = DevicesParts.Row
+private typealias Step = DevicesParts.Step
+
+struct PhoneScreen: View {
+    @EnvironmentObject private var model: MenuModel
+
+    var body: some View {
+        PhoneContent(phones: model.phones, clipboard: model.clipboard)
+    }
+}
+
+private struct PhoneContent: View {
+    @ObservedObject var phones: KDEConnect
+    @ObservedObject var clipboard: PhoneClipboard
+
+    var body: some View {
+        ScreenCard(module: .phone) {
+            HeaderNote(text: "This Mac is “\(phones.name)”", symbol: "desktopcomputer")
+        } content: {
+            HStack(alignment: .top, spacing: 18) {
+                DevicesPanel(phones: phones, clipboard: clipboard)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                VStack(spacing: 14) {
+                    AwayPanel(phones: phones)
+                    Well("Setting up a phone", fill: true) {
+                        VStack(alignment: .leading, spacing: 11) {
+                            Step(number: 1, text: "Install KDE Connect on the phone from the Play Store", tint: Palette.gold)
+                            Step(number: 2, text: "Open it on the same Wi-Fi: “\(phones.name)” shows up there, and the phone shows up here", tint: Palette.gold)
+                            Step(number: 3, text: "Pair from either side, and accept only if both show the same code", tint: Palette.gold)
+                            Step(number: 4, text: "For away from home, turn on Tailscale on both and add this Mac on the phone", tint: Palette.gold)
+                        }
+                    }
+                }
+                .frame(width: 320)
+                .frame(maxHeight: .infinity)
+            }
+        }
+    }
+}
+
+private struct DevicesPanel: View {
+    @ObservedObject var phones: KDEConnect
+    @ObservedObject var clipboard: PhoneClipboard
+
+    var body: some View {
+        Well("Devices", fill: true) {
+            VStack(alignment: .leading, spacing: 14) {
+                if let problem = phones.problem {
+                    Row(symbol: "exclamationmark", tint: Palette.warn, title: "Phones can't reach this Mac", detail: problem)
+                }
+                if clipboard.blocked {
+                    Row(symbol: "doc.on.clipboard", tint: Palette.warn, title: "Copies can't reach the phone",
+                        detail: "Set Gremlin to Allow in Privacy & Security › Paste from Other Apps") {
+                        Button("Open Settings") { clipboard.askForAccess() }.buttonStyle(CapsuleButton(neutral: true))
+                            .help("macOS asks once, then lists Gremlin there")
+                    }
+                }
+                if phones.devices.isEmpty {
+                    Empty(name: phones.name)
+                } else {
+                    ForEach(phones.devices) { device in
+                        DeviceRow(device: device, phones: phones)
+                    }
+                }
+            }
+        }
+        .animation(Motion.snappy, value: phones.devices)
+    }
+}
+
+private struct Empty: View {
+    let name: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            IconTile(symbol: "smartphone", size: 56)
+            Text("No phones yet").font(.system(size: 17, weight: .bold))
+            Text("Open KDE Connect on your phone. It finds “\(name)” on the same Wi-Fi, and this Mac finds the phone.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 40)
+    }
+}
+
+private struct DeviceRow: View {
+    let device: KDEConnect.Device
+    let phones: KDEConnect
+
+    private var detail: String {
+        switch device.pairing {
+        case .asking(let code): return "Waiting for the phone · code \(code)"
+        case .asked(let code): return "Wants to pair · code \(code)"
+        case .none: break
+        }
+        guard device.paired else { return "Not paired · \(device.address ?? "")" }
+        if let address = device.address { return device.overTailnet ? "Over Tailscale · \(address)" : "Nearby · \(address)" }
+        return device.seen.map { "Away · seen \($0.formatted(.relative(presentation: .named, unitsStyle: .wide)))" } ?? "Away"
+    }
+
+    var body: some View {
+        Row(symbol: device.symbol, tint: device.online && device.paired ? Palette.gold : Palette.slate, title: device.name, detail: detail) {
+            HStack(spacing: 6) {
+                switch device.pairing {
+                case .asking:
+                    DevicesParts.Spinner(tint: Ink.gold, size: 16)
+                    Button("Cancel") { phones.cancelPairing(device.id) }.buttonStyle(CapsuleButton(neutral: true))
+                case .asked:
+                    Button("Pair") { phones.answer(device.id, yes: true) }.buttonStyle(CapsuleButton(tint: Palette.gold))
+                    Button("Not Now") { phones.answer(device.id, yes: false) }.buttonStyle(CapsuleButton(neutral: true))
+                case .none:
+                    if !device.paired {
+                        Button("Pair") { phones.pair(device.id) }.buttonStyle(CapsuleButton(tint: Palette.gold))
+                            .help("Asks \(device.name) to pair. Both show a code to compare.")
+                    } else {
+                        if device.online {
+                            Button("Ping") { phones.ping(device.id) }.buttonStyle(CapsuleButton(tint: Palette.gold, soft: true))
+                                .help("Shows a notification on \(device.name)")
+                        }
+                        Button("Unpair") { phones.unpair(device.id) }.buttonStyle(CapsuleButton(neutral: true))
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct AwayPanel: View {
+    @ObservedObject var phones: KDEConnect
+    @StateObject private var draft = Box("")
+    @StateObject private var copied = Box(false)
+
+    var body: some View {
+        Well("Away from home") {
+            VStack(alignment: .leading, spacing: 10) {
+                if let name = phones.tailnetName {
+                    Text("On the phone, add this Mac in KDE Connect › Add devices by IP:")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        Text(name).font(.system(size: 12, design: .monospaced)).lineLimit(1).truncationMode(.middle)
+                            .textSelection(.enabled)
+                        Spacer(minLength: 4)
+                        Button(copied.value ? "Copied" : "Copy") {
+                            NSPasteboard.general.clearContents()
+                            NSPasteboard.general.setString(name, forType: .string)
+                            copied.value = true
+                        }
+                        .buttonStyle(CapsuleButton(neutral: true))
+                    }
+                } else {
+                    Text("Turn on Tailscale on this Mac and the phone to reach it away from home.")
+                        .font(.system(size: 12)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Text("Phones on your tailnet are found by themselves. Others can be added by address:")
+                    .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                ForEach(phones.addresses, id: \.self) { address in
+                    HStack {
+                        Text(address).font(.system(size: 12, design: .monospaced)).lineLimit(1)
+                        Spacer()
+                        Button { phones.removeAddress(address) } label: {
+                            Image(systemName: "xmark").font(.system(size: 9, weight: .bold)).foregroundStyle(.secondary)
+                                .frame(width: 18, height: 18).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Remove \(address)")
+                    }
+                }
+                TextField("", text: $draft.value, prompt: Text("Phone's address or tailnet name"))
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 12))
+                    .padding(.horizontal, 10)
+                    .frame(height: 28)
+                    .background(RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.page))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Palette.stroke, lineWidth: 1))
+                    .onSubmit {
+                        phones.addAddress(draft.value)
+                        draft.value = ""
+                    }
+            }
+        }
+    }
+}

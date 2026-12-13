@@ -133,14 +133,18 @@ final class MenuModel: ObservableObject {
     let scrolling: ScrollDirection
     let vpn: VPN
     let cables: Cables
+    let phones: KDEConnect
+    let clipboard: PhoneClipboard
 
-    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, cables: Cables) {
+    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, cables: Cables, phones: KDEConnect, clipboard: PhoneClipboard) {
         self.links = links
         self.drives = drives
         self.displays = displays
         self.scrolling = scrolling
         self.vpn = vpn
         self.cables = cables
+        self.phones = phones
+        self.clipboard = clipboard
     }
 }
 
@@ -150,4 +154,6 @@ enum AppSwitch {
     static let notificationCenterWatchdog = "notificationCenterWatchdog"
     static let universalControlWatcher = "universalControlWatcher"
     static let offerToRecordCalls = "offerToRecordCalls"
+    static let phoneClipboardOut = "phoneClipboardOut"
+    static let phoneClipboardIn = "phoneClipboardIn"
 }

@@ -31,7 +31,7 @@ struct HomeScreen: View {
 
     /// The two-to-a-row tiles, in order. Sidecar isn't on every Mac.
     private static func tiles(_ model: MenuModel) -> [Module] {
-        [.cables, .meetings, .fixes] + (model.ipad == nil ? [] : [.ipad]) + [.drives, .displays, .scrolling, .links]
+        [.cables, .meetings, .fixes] + (model.ipad == nil ? [] : [.ipad]) + [.phone, .drives, .displays, .scrolling, .links]
     }
 
     var body: some View {
@@ -80,6 +80,7 @@ struct HomeScreen: View {
         case .meetings: HomeMeetingsTile()
         case .fixes: HomeFixesTile()
         case .ipad: if let ipad = model.ipad { HomeIPadTile(ipad: ipad) }
+        case .phone: HomePhoneTile(phones: model.phones)
         case .drives: HomeDrivesTile()
         case .displays: HomeDisplaysTile()
         case .scrolling: HomeScrollingTile()

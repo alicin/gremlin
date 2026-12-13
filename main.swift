@@ -39,9 +39,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let scrolling = ScrollDirection()
     private let vpn = VPN()
     private let cables = Cables()
+    private let phones = KDEConnect()
+    private lazy var phoneClipboard = PhoneClipboard(phones: phones)
     private lazy var cableToast = CableToast(cables: cables)
     private var cablesQuietUntil = Date.distantPast
-    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables)
+    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard)
     private let recordings = Recordings()
     private lazy var popover = GremlinPopover(model: model, recordings: recordings) { [weak self] in self?.statusItem.button }
     private lazy var shelf = Shelf(model: model, recordings: recordings)
@@ -54,6 +56,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         var registered = Dictionary(uniqueKeysWithValues: switches.map { ($0.key, $0.defaultOn) })
         registered[AppSwitch.offerToRecordCalls] = true
+        registered[AppSwitch.phoneClipboardOut] = true
+        registered[AppSwitch.phoneClipboardIn] = true
         defaults.register(defaults: registered)
         keepLoginItem()
 
@@ -116,6 +120,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         scrolling.start()
         vpn.start()
         cables.start()
+        phoneClipboard.start()
+        phones.start()
         for item in switches where defaults.bool(forKey: item.key) {
             item.feature.start()
         }
@@ -129,6 +135,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.scrolling.refresh()
             self?.vpn.refresh()
             self?.cables.refresh()
+            self?.phones.refresh()
             self?.recordings.refresh()
             self?.meetingSync.syncIfStale()
             self?.model.awakeOthers = KeepAwake.others()
@@ -295,7 +302,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         var states = Dictionary(uniqueKeysWithValues: switches.map { ($0.key, defaults.bool(forKey: $0.key)) })
-        states[AppSwitch.offerToRecordCalls] = defaults.bool(forKey: AppSwitch.offerToRecordCalls)
+        for key in [AppSwitch.offerToRecordCalls, AppSwitch.phoneClipboardOut, AppSwitch.phoneClipboardIn] {
+            states[key] = defaults.bool(forKey: key)
+        }
         model.switches = states
         model.accessibility = AXIsProcessTrusted()
         model.login = SMAppService.mainApp.status == .enabled

@@ -60,6 +60,7 @@ enum Palette {
     static let ocean = Color(hex: 0x2F6DD3)
     static let emerald = Color(hex: 0x2F9D5C)
     static let slate = Color(hex: 0x737A86)
+    static let gold = Color(hex: 0xBE9408)
 
     static let good = Color(hex: 0x34C759)
     static let busy = Color(hex: 0x3D8BE8)
@@ -92,6 +93,7 @@ enum Ink {
     static let tangerine = Color.dynamic(light: NSColor(hex: 0xB4501A), dark: NSColor(hex: 0xFFA36E))
     static let ocean = Color.dynamic(light: NSColor(hex: 0x1D4FC4), dark: NSColor(hex: 0x8AB0FF))
     static let emerald = Color.dynamic(light: NSColor(hex: 0x14803F), dark: NSColor(hex: 0x6BE39C))
+    static let gold = Color.dynamic(light: NSColor(hex: 0x8A6A00), dark: NSColor(hex: 0xF5CF4A))
 }
 
 enum Motion {

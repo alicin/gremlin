@@ -318,6 +318,7 @@ private struct ScreenHost: View {
         case .fixes: FixesScreen()
         case .ipad: IPadScreen()
         case .universalControl: UniversalControlScreen()
+        case .phone: PhoneScreen()
         case .scrolling: ScrollingScreen()
         case .cables: CablesScreen()
         case .links: LinksScreen()

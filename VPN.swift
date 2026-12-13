@@ -62,6 +62,8 @@ struct TailscaleState: Equatable {
     var tailnet: String?
     var peers: [Peer]
     var health: [String]
+    /// This Mac's MagicDNS name.
+    var dnsName: String?
 
     var running: Bool { backend == "Running" }
     var needsLogin: Bool { backend == "NeedsLogin" || backend == "NeedsMachineAuth" }
@@ -122,7 +124,7 @@ enum TailscaleCLI {
         return TailscaleState(backend: raw.backend ?? "NoState", name: raw.me?.shortName ?? "This Mac",
                               address: raw.me?.ips?.first { !$0.contains(":") }, tailnet: raw.tailnet?.name,
                               peers: peers.sorted { a, b in a.online != b.online ? a.online : a.name.localizedStandardCompare(b.name) == .orderedAscending },
-                              health: raw.health ?? [])
+                              health: raw.health ?? [], dnsName: raw.me?.dnsName?.trimmingCharacters(in: CharacterSet(charactersIn: ".")))
     }
 
     private struct RawStatus: Decodable {

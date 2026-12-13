@@ -153,6 +153,18 @@ It uses the same private SidecarCore calls as the Displays menu in Control Cente
 
 Home's tile shows what the watcher sees, and its circle has **Reset Here** and the watcher's switch. The Universal Control page shows the devices, resets this Mac, the other one or both, and pairs Macs. To pair, install Gremlin on both Macs, choose **Pair another Mac…** on each, and click Pair on both if the 6-digit codes match. The details are [further down](#how-the-universal-control-fix-works).
 
+## Phone
+
+Gremlin is a [KDE Connect](https://kdeconnect.kde.org) device on the Mac, so an Android phone running the stock KDE Connect app pairs with it like it would with a Linux desktop. Nothing extra goes on the phone.
+
+Home's Phone tile shows the paired phone and whether it's nearby, over Tailscale or away, and when it was last seen. Its circle pings the phone, which shows a notification there. The Phone page lists phones and tablets on the same Wi-Fi, pairs and unpairs them, and pings them.
+
+- **Pairing.** Pair from the Phone page or from the phone. Both show the same 8-character code; accept only if they match. A pair request from the phone puts up a prompt on the Mac. Each side pins the other's certificate, so a paired phone can't be stood in for. Gremlin keeps its own certificate in the Keychain.
+- **Away from home.** With Tailscale on the Mac and the phone, Gremlin reaches phones on your tailnet by itself. For the phone to reach the Mac too, add the Mac's tailnet name under **Add devices by IP** in KDE Connect; the Phone page shows it with a **Copy** button. Any other address can be added on the page.
+- **Clipboard.** Text you copy on the Mac goes to paired phones by itself. Copies a password manager marks as concealed stay on the Mac, and so do copies that came from another Mac through Universal Clipboard, since Gremlin on that Mac sends those. From the phone, tap **Send clipboard** in KDE Connect; while KDE Connect is open, what you copy goes by itself. A phone that reconnects gets the Mac's latest copy, and an older one from the phone doesn't replace it. Settings has a switch for each direction. Reading the pasteboard in the background needs Gremlin set to Allow under **Privacy & Security › Paste from Other Apps**, and the Phone page says so if it isn't.
+- **Staying connected.** The connection comes back by itself after the Mac sleeps or either side changes networks. A phone that drops off is marked away within about half a minute.
+- **Two Macs.** Each Mac pairs with the phone on its own. The Macs don't show each other: they pair through [their own link](#two-macs-pairing-and-coordination) instead.
+
 ## Scrolling
 
 macOS has one Natural scrolling setting for every mouse and trackpad. Gremlin gives each device its own, so the trackpad can scroll naturally while the mouse scrolls the standard way, like [Scroll Reverser](https://pilotmoon.com/scrollreverser/).
@@ -503,7 +515,7 @@ macOS asks for each permission the first time a feature needs it:
 | Screen Recording | Grab Text, recording meetings (audio-only ones too, since the call's sound comes through screen capture) |
 | Microphone | Recording your side of a meeting |
 | Accessibility | Auto-Fix Lost Focus, flipping a device's scrolling, and the paste step of Plain Paste (without it, the clipboard is still made plain and you press <kbd>⌘</kbd><kbd>V</kbd>) |
-| Local Network | Pairing with another Mac, and drives on servers in your local network |
+| Local Network | Pairing with another Mac or a phone, and drives on servers in your local network |
 | Notifications | Universal Control reset results, finished transcripts |
 | Calendars | Naming meeting recordings after the event |
 | App data | Reading browser profiles, only when you press **Find profiles** |

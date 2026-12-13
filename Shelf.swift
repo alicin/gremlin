@@ -277,6 +277,10 @@ final class ShelfState: ObservableObject {
             case .away: "\(ipad.name) · not nearby"
             }
         case .universalControl: return model.watcher.isOn ? model.watcher.status : "The watcher is off"
+        case .phone:
+            let paired = model.phones.devices.filter(\.paired)
+            guard let phone = paired.first(where: \.online) ?? paired.first else { return "No phone paired" }
+            return phone.online ? "\(phone.name) · connected" : "\(phone.name) · away"
         case .links:
             let links = model.links
             return links.isDefault ? "Opening in \(Self.short(links.title(of: links.primary)))" : "Not the default browser"
@@ -315,6 +319,7 @@ final class ShelfState: ObservableObject {
         case .meetings: model.recording != nil || model.starting || model.notesProgress != nil
         case .keepAwake: model.awakeStop != 0
         case .ipad: model.ipad?.state == .connected
+        case .phone: !model.phones.pairedOnline.isEmpty
         case .vpn: model.vpn.others.contains { $0.state == .on }
         default: false
         }

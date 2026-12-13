@@ -3,7 +3,7 @@ import SwiftUI
 // Everything Gremlin does, as Home and the shelf list it. A new utility is a new case here, plus its card on
 // Home, its page in the popover and its card on the shelf.
 enum Module: String, CaseIterable, Identifiable {
-    case meetings, tools, keepAwake, displays, restart, fixes, ipad, universalControl, scrolling, cables, links, drives, vpn, settings
+    case meetings, tools, keepAwake, displays, restart, fixes, ipad, universalControl, phone, scrolling, cables, links, drives, vpn, settings
 
     enum Group: String, CaseIterable {
         case capture = "Capture"
@@ -24,6 +24,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .fixes: "Fixes"
         case .ipad: "iPad"
         case .universalControl: "Universal Control"
+        case .phone: "Phone"
         case .scrolling: "Scrolling"
         case .cables: "Cables"
         case .links: "Links"
@@ -43,6 +44,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .fixes: "bandage.fill"
         case .ipad: "ipad.landscape"
         case .universalControl: "macbook.and.ipad"
+        case .phone: "smartphone"
         case .scrolling: "computermouse.fill"
         case .cables: "cable.connector"
         case .links: "link"
@@ -62,6 +64,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .fixes: Palette.mint
         case .ipad: Palette.teal
         case .universalControl: Palette.grape
+        case .phone: Palette.gold
         case .scrolling: Palette.tangerine
         case .cables: Palette.emerald
         case .links: Palette.pink
@@ -81,6 +84,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .fixes: Ink.mint
         case .ipad: Ink.teal
         case .universalControl: Ink.grape
+        case .phone: Ink.gold
         case .scrolling: Ink.tangerine
         case .cables: Ink.emerald
         case .links: Ink.pink
@@ -94,7 +98,7 @@ enum Module: String, CaseIterable, Identifiable {
         switch self {
         case .meetings, .tools: .capture
         case .keepAwake, .displays, .restart, .fixes, .settings: .mac
-        case .ipad, .universalControl, .scrolling, .cables: .devices
+        case .ipad, .universalControl, .phone, .scrolling, .cables: .devices
         case .links, .drives, .vpn: .network
         }
     }
@@ -109,6 +113,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .fixes: "Watch for macOS bugs and fix them"
         case .ipad: "Use the iPad as a display"
         case .universalControl: "Reset it when a device gives up"
+        case .phone: "An Android phone, through the KDE Connect app"
         case .scrolling: "Pick the scroll direction for each mouse and trackpad"
         case .cables: "What each cable, charger and port can do"
         case .links: "Send every link to the right browser"

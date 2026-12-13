@@ -31,6 +31,7 @@ struct SettingsScreen: View {
             HStack(alignment: .top, spacing: 18) {
                 VStack(spacing: 14) {
                     everyday
+                    phoneClipboard
                     MeetingSyncWell()
                     fixes
                 }
@@ -59,6 +60,17 @@ struct SettingsScreen: View {
                 Row(symbol: "folder.fill", tint: Palette.sky, title: "Recordings", detail: "~/Movies/Meetings") {
                     Button("Show in Finder") { model.perform(.showRecordings) }.buttonStyle(CapsuleButton(neutral: true))
                 }
+            }
+        }
+    }
+
+    private var phoneClipboard: some View {
+        Well("Phone clipboard", trailing: "KDE Connect") {
+            VStack(spacing: 14) {
+                toggle(AppSwitch.phoneClipboardOut, symbol: "arrow.up.doc.on.clipboard", tint: Palette.gold,
+                       title: "Send copies to the phone", detail: "Text you copy goes to paired phones, never passwords")
+                toggle(AppSwitch.phoneClipboardIn, symbol: "clipboard", tint: Palette.gold,
+                       title: "Take copies from the phone", detail: "What the phone sends goes on the clipboard")
             }
         }
     }

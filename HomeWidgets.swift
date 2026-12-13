@@ -799,6 +799,35 @@ struct HomeIPadTile: View {
     }
 }
 
+struct HomePhoneTile: View {
+    @ObservedObject var phones: KDEConnect
+    @EnvironmentObject private var navigator: Navigator
+
+    private var phone: KDEConnect.Device? {
+        let paired = phones.devices.filter(\.paired)
+        return paired.first(where: \.online) ?? paired.first
+    }
+
+    private var status: String {
+        if phones.devices.contains(where: { $0.pairing != .none }) { return "Pairing…" }
+        if phones.problem != nil { return "Needs a look" }
+        guard let phone else { return phones.devices.isEmpty ? "Not set up" : "Ready to pair" }
+        if phone.online { return phone.overTailnet ? "\(phone.name) · over Tailscale" : "\(phone.name) · nearby" }
+        return phone.seen.map { "Seen \($0.formatted(.relative(presentation: .named, unitsStyle: .abbreviated)))" } ?? "\(phone.name) · away"
+    }
+
+    var body: some View {
+        let online = phone?.online == true
+        HomeTile(module: .phone, value: status, live: online, warn: phones.problem != nil, help: phones.problem ?? "") {
+            if let phone, online {
+                TileButton(module: .phone, on: true, label: "Ping \(phone.name)") { phones.ping(phone.id) }
+            } else {
+                TileButton(module: .phone, label: "Open Phone") { navigator.go(.phone) }
+            }
+        }
+    }
+}
+
 // MARK: - Drives
 
 struct HomeDrivesTile: View {
