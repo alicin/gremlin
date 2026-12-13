@@ -306,7 +306,10 @@ final class Buds: NSObject, ObservableObject {
     }
 
     private static func appName(_ bundle: String) -> String {
-        NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle)
+        // Browsers capture from a helper process, as in com.google.Chrome.helper; name the app it belongs to.
+        let owner = bundle.range(of: ".helper", options: .caseInsensitive).map { String(bundle[..<$0.lowerBound]) }
+        return (owner.flatMap { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle))
             .map { FileManager.default.displayName(atPath: $0.path).replacingOccurrences(of: ".app", with: "") } ?? "An app"
     }
 
