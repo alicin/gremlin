@@ -84,6 +84,11 @@ final class PhoneClipboard: ObservableObject {
 
     private func received(_ text: String?) {
         guard let text, !text.isEmpty, defaults.bool(forKey: AppSwitch.phoneClipboardIn), text != latest?.text else { return }
+        put(text)
+    }
+
+    /// Puts text on the pasteboard without sending it back to the phone it came from.
+    func put(_ text: String) {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
         written = pasteboard.changeCount

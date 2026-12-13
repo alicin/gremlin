@@ -248,6 +248,15 @@ final class Links: NSObject, ObservableObject {
         // Tools like `open` have exited by now. The app in front is the best guess then, unless that's Gremlin itself.
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let sourceID = source.flatMap(Self.owningApp) ?? (front == Bundle.main.bundleIdentifier ? nil : front)
+        receive(urls, sourceID: sourceID, modifiers: modifiers)
+    }
+
+    /// Web links from a phone. They go through the rules like any other link, with no app to match a rule's source.
+    func receiveFromPhone(_ urls: [URL]) {
+        receive(urls.filter { LinkCleaner.httpURL($0.absoluteString) != nil }, sourceID: nil, modifiers: [])
+    }
+
+    private func receive(_ urls: [URL], sourceID: String?, modifiers: NSEvent.ModifierFlags) {
         Task {
             var ask: [URL] = []
             for url in urls {

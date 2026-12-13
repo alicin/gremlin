@@ -85,7 +85,7 @@ final class KDEConnect: ObservableObject {
     private var links: [String: KDELink] = [:]
     private var connecting: Set<String> = []
     private var requests: [String: Request] = [:]
-    private var handlers: [String: (String, [String: Any]) -> Void] = [:]
+    private var handlers: [String: (String, [String: Any], KDEPayload?) -> Void] = [:]
     private var arrivals: [(String) -> Void] = []
     private var incoming: Set<String> = ["kdeconnect.ping"]
     private var outgoing: Set<String> = ["kdeconnect.ping"]
@@ -189,7 +189,35 @@ final class KDEConnect: ObservableObject {
 
     /// Packets of this type from a paired device go to the handler, with the device's ID.
     func on(_ type: String, _ handler: @escaping (String, [String: Any]) -> Void) {
+        handlers[type] = { id, body, _ in handler(id, body) }
+    }
+
+    /// Like `on`, for packets that may offer a payload to `fetch`.
+    func on(_ type: String, withPayload handler: @escaping (String, [String: Any], KDEPayload?) -> Void) {
         handlers[type] = handler
+    }
+
+    /// Downloads a payload a paired device offered, on a thread of its own. `progress` is called there with the bytes
+    /// so far, and stops the download by returning false.
+    func fetch(_ payload: KDEPayload, from id: String, into file: FileHandle,
+               progress: @escaping @Sendable (Int64) -> Bool) async throws {
+        guard let address = links[id]?.address, let pinned = stored[id]?.certificate, let me = shared.me else {
+            throw KDEError("the device isn't connected")
+        }
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            Thread.detachNewThread {
+                do {
+                    try KDELink.fetch(payload, from: address, deviceID: id, pinned: pinned, me: me, into: file, progress: progress)
+                    done.resume()
+                } catch {
+                    done.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    func name(of id: String) -> String {
+        stored[id]?.name ?? links[id]?.name ?? "the phone"
     }
 
     /// Runs whenever a paired device connects, or a connected one pairs.
@@ -421,7 +449,7 @@ final class KDEConnect: ObservableObject {
                     $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { recvfrom(fd, &buffer, buffer.count, 0, $0, &length) }
                 }
                 if count < 0 && errno != EINTR { return }
-                guard count > 0, let (type, body) = KDEPacket.decode(Data(buffer[0..<count])), type == "kdeconnect.identity",
+                guard count > 0, let (type, body, _) = KDEPacket.decode(Data(buffer[0..<count])), type == "kdeconnect.identity",
                       let id = body["deviceId"] as? String, KDEPacket.validID(id), id != shared.me?.deviceID,
                       KDEPacket.handheld(body["deviceType"]) else { continue }
                 let ip = KDESockets.ip(of: from)
@@ -538,13 +566,13 @@ final class KDEConnect: ObservableObject {
     }
 
     private func received(_ line: Data, on link: KDELink) {
-        guard links[link.deviceID] === link, let (type, body) = KDEPacket.decode(line) else { return }
+        guard links[link.deviceID] === link, let (type, body, payload) = KDEPacket.decode(line) else { return }
         if type == "kdeconnect.pair" { return paired(body, on: link) }
         // Until the user pairs, a device can only ask to pair.
         guard stored[link.deviceID] != nil else { return }
         switch type {
         case "kdeconnect.ping": notify("Ping from “\(link.name)”", body["message"] as? String ?? "")
-        default: handlers[type]?(link.deviceID, body)
+        default: handlers[type]?(link.deviceID, body, payload)
         }
     }
 

@@ -41,9 +41,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let cables = Cables()
     private let phones = KDEConnect()
     private lazy var phoneClipboard = PhoneClipboard(phones: phones)
+    private lazy var phoneFiles = PhoneFiles(phones: phones, links: links, clipboard: phoneClipboard)
     private lazy var cableToast = CableToast(cables: cables)
     private var cablesQuietUntil = Date.distantPast
-    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard)
+    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles)
     private let recordings = Recordings()
     private lazy var popover = GremlinPopover(model: model, recordings: recordings) { [weak self] in self?.statusItem.button }
     private lazy var shelf = Shelf(model: model, recordings: recordings)
@@ -121,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         vpn.start()
         cables.start()
         phoneClipboard.start()
+        phoneFiles.start()
         phones.start()
         for item in switches where defaults.bool(forKey: item.key) {
             item.feature.start()

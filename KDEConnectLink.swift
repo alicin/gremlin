@@ -40,9 +40,16 @@ enum KDEPacket {
         return data
     }
 
-    static func decode(_ line: Data) -> (type: String, body: [String: Any])? {
+    static func decode(_ line: Data) -> (type: String, body: [String: Any], payload: KDEPayload?)? {
         guard let packet = try? JSONSerialization.jsonObject(with: line) as? [String: Any], let type = packet["type"] as? String else { return nil }
-        return (type, packet["body"] as? [String: Any] ?? [:])
+        var payload: KDEPayload?
+        // The protocol's own share example calls it payloadInfo.
+        let info = (packet["payloadTransferInfo"] ?? packet["payloadInfo"]) as? [String: Any]
+        if let size = (packet["payloadSize"] as? NSNumber)?.int64Value, size >= 0,
+           let port = (info?["port"] as? NSNumber)?.intValue, (1...65535).contains(port) {
+            payload = KDEPayload(size: size, port: UInt16(port))
+        }
+        return (type, packet["body"] as? [String: Any] ?? [:], payload)
     }
 
     static func validID(_ id: String) -> Bool {
@@ -55,6 +62,12 @@ enum KDEPacket {
         let cleaned = String(name.filter { !banned.contains($0) }.prefix(32)).trimmingCharacters(in: .whitespaces)
         return cleaned.isEmpty ? "Device" : cleaned
     }
+}
+
+/// Bytes a device offers alongside a packet: it listens on `port` and sends `size` bytes to whoever connects.
+struct KDEPayload: Sendable {
+    let size: Int64
+    let port: UInt16
 }
 
 struct KDEError: Error, CustomStringConvertible {
@@ -182,7 +195,7 @@ final class KDELink: @unchecked Sendable {
     static func accept(_ fd: Int32, from address: String, me: KDEMe, pinned: (String) -> Data?) throws -> KDELink {
         do {
             prepare(fd)
-            guard let (type, body) = KDEPacket.decode(try readPlainLine(fd)), type == "kdeconnect.identity",
+            guard let (type, body, _) = KDEPacket.decode(try readPlainLine(fd)), type == "kdeconnect.identity",
                   let id = body["deviceId"] as? String, KDEPacket.validID(id) else { throw KDEError("didn't start with an identity") }
             if let target = body["targetDeviceId"] as? String, target != me.deviceID { throw KDEError("was looking for another device") }
             let version = body["protocolVersion"] as? Int ?? 7
@@ -194,6 +207,53 @@ final class KDELink: @unchecked Sendable {
     }
 
     private static func establish(_ fd: Int32, server: Bool, address: String, me: KDEMe, expected: (id: String, version: Int), pinned: Data?) throws -> KDELink {
+        let (context, connection, certificate) = try handshake(fd, server: server, me: me, expected: expected.id, pinned: pinned)
+        let link = KDELink(fd: fd, context: context, connection: connection, deviceID: expected.id, address: address, certificate: certificate)
+        guard link.send("kdeconnect.identity", me.identityBody()),
+              let line = link.readLine(), let (type, body, _) = KDEPacket.decode(line), type == "kdeconnect.identity" else {
+            link.close()
+            throw KDEError("didn't say who it is after TLS")
+        }
+        guard body["deviceId"] as? String == expected.id, body["protocolVersion"] as? Int ?? 7 == expected.version else {
+            link.close()
+            throw KDEError("said it's someone else after TLS")
+        }
+        setReadTimeout(fd, seconds: 0)
+        link.adopt(body)
+        return link
+    }
+
+    /// Fetches a payload into `file`. The device listens and this Mac connects as the TLS client; no identities are
+    /// sent on a payload connection, so the pinned certificate is all that says who's on the other end.
+    static func fetch(_ payload: KDEPayload, from address: String, deviceID: String, pinned: Data, me: KDEMe,
+                      into file: FileHandle, progress: (Int64) -> Bool) throws {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw KDEError("no socket") }
+        defer { Darwin.close(fd) }
+        prepare(fd)
+        try connectWithTimeout(fd, address: address, port: payload.port, seconds: 10)
+        let (context, connection, _) = try handshake(fd, server: false, me: me, expected: deviceID, pinned: pinned)
+        defer {
+            SSLClose(context)
+            connection.deallocate()
+        }
+        var chunk = [UInt8](repeating: 0, count: 1 << 18)
+        var received: Int64 = 0
+        while received < payload.size {
+            var count = 0
+            let status = SSLRead(context, &chunk, min(chunk.count, Int(payload.size - received)), &count)
+            if count > 0 {
+                try file.write(contentsOf: Data(chunk[0..<count]))
+                received += Int64(count)
+                guard progress(received) else { throw KDEError("stopped") }
+            } else if status != noErr && status != errSSLWouldBlock {
+                throw KDEError("the device stopped sending at \(received) of \(payload.size) bytes (\(status))")
+            }
+        }
+    }
+
+    private static func handshake(_ fd: Int32, server: Bool, me: KDEMe, expected: String, pinned: Data?) throws
+        -> (SSLContext, UnsafeMutablePointer<Int32>, Data) {
         let connection = UnsafeMutablePointer<Int32>.allocate(capacity: 1)
         connection.pointee = fd
         guard let context = SSLCreateContext(nil, server ? .serverSide : .clientSide, .streamType) else {
@@ -227,27 +287,12 @@ final class KDELink: @unchecked Sendable {
             SecCertificateCopyCommonName(peer, &name)
             return name as String?
         }()
-        let link = KDELink(fd: fd, context: context, connection: connection, deviceID: expected.id, address: address, certificate: certificate)
-        guard pinned == nil || pinned == certificate else {
-            link.close()
-            throw KDEError("its certificate isn't the one it paired with")
+        guard pinned == nil || pinned == certificate, commonName == expected else {
+            SSLClose(context)
+            connection.deallocate()
+            throw KDEError(commonName == expected ? "its certificate isn't the one it paired with" : "its certificate is for another device")
         }
-        guard commonName == expected.id else {
-            link.close()
-            throw KDEError("its certificate is for another device")
-        }
-        guard link.send("kdeconnect.identity", me.identityBody()),
-              let line = link.readLine(), let (type, body) = KDEPacket.decode(line), type == "kdeconnect.identity" else {
-            link.close()
-            throw KDEError("didn't say who it is after TLS")
-        }
-        guard body["deviceId"] as? String == expected.id, body["protocolVersion"] as? Int ?? 7 == expected.version else {
-            link.close()
-            throw KDEError("said it's someone else after TLS")
-        }
-        setReadTimeout(fd, seconds: 0)
-        link.adopt(body)
-        return link
+        return (context, connection, certificate)
     }
 
     // MARK: Sockets

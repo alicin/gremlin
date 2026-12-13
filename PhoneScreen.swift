@@ -8,20 +8,21 @@ struct PhoneScreen: View {
     @EnvironmentObject private var model: MenuModel
 
     var body: some View {
-        PhoneContent(phones: model.phones, clipboard: model.clipboard)
+        PhoneContent(phones: model.phones, clipboard: model.clipboard, files: model.files)
     }
 }
 
 private struct PhoneContent: View {
     @ObservedObject var phones: KDEConnect
     @ObservedObject var clipboard: PhoneClipboard
+    @ObservedObject var files: PhoneFiles
 
     var body: some View {
         ScreenCard(module: .phone) {
             HeaderNote(text: "This Mac is “\(phones.name)”", symbol: "desktopcomputer")
         } content: {
             HStack(alignment: .top, spacing: 18) {
-                DevicesPanel(phones: phones, clipboard: clipboard)
+                DevicesPanel(phones: phones, clipboard: clipboard, files: files)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                 VStack(spacing: 14) {
                     AwayPanel(phones: phones)
@@ -44,12 +45,16 @@ private struct PhoneContent: View {
 private struct DevicesPanel: View {
     @ObservedObject var phones: KDEConnect
     @ObservedObject var clipboard: PhoneClipboard
+    @ObservedObject var files: PhoneFiles
 
     var body: some View {
         Well("Devices", fill: true) {
             VStack(alignment: .leading, spacing: 14) {
                 if let problem = phones.problem {
                     Row(symbol: "exclamationmark", tint: Palette.warn, title: "Phones can't reach this Mac", detail: problem)
+                }
+                ForEach(files.transfers.sorted { $0.key < $1.key }, id: \.key) { _, transfer in
+                    TransferRow(transfer: transfer)
                 }
                 if clipboard.blocked {
                     Row(symbol: "doc.on.clipboard", tint: Palette.warn, title: "Copies can't reach the phone",
@@ -187,5 +192,24 @@ private struct AwayPanel: View {
                     }
             }
         }
+    }
+}
+
+private struct TransferRow: View {
+    let transfer: PhoneFiles.Transfer
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Row(symbol: "arrow.down.circle", tint: Palette.gold, title: "Receiving from \(transfer.from)", detail: detail)
+            ProgressView(value: Double(transfer.done), total: Double(max(transfer.total, 1)))
+                .tint(Palette.gold)
+        }
+    }
+
+    private var detail: String {
+        let size = ByteCountFormatter.string(fromByteCount: transfer.total, countStyle: .file)
+        let done = ByteCountFormatter.string(fromByteCount: transfer.done, countStyle: .file)
+        let which = transfer.files > 1 ? "\(min(transfer.received + 1, transfer.files)) of \(transfer.files) · " : ""
+        return "\(which)\(transfer.name) · \(done) of \(size)"
     }
 }
