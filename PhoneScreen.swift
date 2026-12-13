@@ -54,7 +54,10 @@ private struct DevicesPanel: View {
                     Row(symbol: "exclamationmark", tint: Palette.warn, title: "Phones can't reach this Mac", detail: problem)
                 }
                 ForEach(files.transfers.sorted { $0.key < $1.key }, id: \.key) { _, transfer in
-                    TransferRow(transfer: transfer)
+                    TransferRow(title: "Receiving from \(transfer.device)", symbol: "arrow.down.circle", transfer: transfer)
+                }
+                ForEach(files.outgoing.sorted { $0.key < $1.key }, id: \.key) { _, transfer in
+                    TransferRow(title: "Sending to \(transfer.device)", symbol: "arrow.up.circle", transfer: transfer)
                 }
                 if clipboard.blocked {
                     Row(symbol: "doc.on.clipboard", tint: Palette.warn, title: "Copies can't reach the phone",
@@ -196,11 +199,13 @@ private struct AwayPanel: View {
 }
 
 private struct TransferRow: View {
+    let title: String
+    let symbol: String
     let transfer: PhoneFiles.Transfer
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Row(symbol: "arrow.down.circle", tint: Palette.gold, title: "Receiving from \(transfer.from)", detail: detail)
+            Row(symbol: symbol, tint: Palette.gold, title: title, detail: detail)
             ProgressView(value: Double(transfer.done), total: Double(max(transfer.total, 1)))
                 .tint(Palette.gold)
         }

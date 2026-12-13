@@ -119,7 +119,7 @@ private struct ShelfModuleBody: View {
         case .fixes: ShelfFixesBody(s: s, model: s.model)
         case .ipad: ShelfIPadBody(s: s, model: s.model)
         case .universalControl: ShelfUCBody(s: s, model: s.model)
-        case .phone: ShelfPhoneBody(s: s, phones: s.model.phones)
+        case .phone: ShelfPhoneBody(s: s, phones: s.model.phones, files: s.model.files)
         case .links: ShelfLinksBody(links: s.model.links)
         case .drives: ShelfDrivesBody(s: s, drives: s.model.drives)
         case .scrolling: ShelfScrollingBody(scrolling: s.model.scrolling)
@@ -974,19 +974,23 @@ private struct ShelfUCBody: View {
 private struct ShelfPhoneBody: View {
     @ObservedObject var s: ShelfState
     @ObservedObject var phones: KDEConnect
+    @ObservedObject var files: PhoneFiles
+    @State private var targeted = false
 
     var body: some View {
         let paired = phones.devices.filter(\.paired)
         let phone = paired.first(where: \.online) ?? paired.first
+        let sending = phone.flatMap { files.outgoing[$0.id] }
         VStack(spacing: 11) {
-            Image(systemName: "smartphone")
+            Image(systemName: targeted ? "arrow.up.doc" : "smartphone")
                 .font(.system(size: 40, weight: .light))
                 .frame(width: 86, height: 86)
-                .background(ShelfMetrics.paperTint, in: Circle())
+                .background(targeted ? Palette.gold.opacity(0.25) : ShelfMetrics.paperTint, in: Circle())
                 .padding(.top, 2)
             HStack(spacing: 6) {
                 Circle().fill(phone?.online == true ? Palette.good : Color.gray).frame(width: 6, height: 6)
-                Text(phone.map { $0.online ? "\($0.name) · connected" : "\($0.name) · away" } ?? "No phone paired")
+                Text(sending.map { "Sending · \(Int(Double($0.done) / Double(max($0.total, 1)) * 100))%" }
+                     ?? phone.map { $0.online ? "\($0.name) · drop files here" : "\($0.name) · away" } ?? "No phone paired")
                     .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
@@ -1001,6 +1005,11 @@ private struct ShelfPhoneBody: View {
         }
         .padding(.horizontal, 13)
         .padding(.top, 12)
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let phone, phone.online else { return false }
+            files.send(urls.filter(\.isFileURL), to: phone.id)
+            return true
+        } isTargeted: { targeted = $0 && phone?.online == true }
     }
 }
 

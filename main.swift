@@ -42,6 +42,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let phones = KDEConnect()
     private lazy var phoneClipboard = PhoneClipboard(phones: phones)
     private lazy var phoneFiles = PhoneFiles(phones: phones, links: links, clipboard: phoneClipboard)
+    private lazy var services = ServicesProvider(links: links, files: phoneFiles)
+    private lazy var pawDrop = PawDrop { [weak self] urls in self?.phoneFiles.send(urls, near: self?.statusItem.button) }
     private lazy var cableToast = CableToast(cables: cables)
     private var cablesQuietUntil = Date.distantPast
     private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles)
@@ -83,7 +85,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotKeys.shared.register(kVK_ANSI_G, controlKey | optionKey | cmdKey, name: "ctrl+opt+cmd+G") { [weak self] in
             self?.shelf.toggle()
         }
-        NSApp.servicesProvider = links
+        NSApp.servicesProvider = services
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.refresh() }
         }
@@ -153,6 +155,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusItem.button?.target = self
         statusItem.button?.action = #selector(statusClicked)
         statusItem.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        statusItem.button?.window?.registerForDraggedTypes([.fileURL])
+        statusItem.button?.window?.delegate = pawDrop
+        pawDrop.button = statusItem.button
         meetingSync.start()
         refresh()
         // A turn of the run loop later, once the paw has its place in the menu bar.

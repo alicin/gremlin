@@ -242,6 +242,34 @@ final class KDEConnect: ObservableObject {
         return link.send(type, body)
     }
 
+    /// Whether a connected, paired device said it takes this packet type.
+    func accepts(_ type: String, _ id: String) -> Bool {
+        stored[id] != nil && links[id]?.incoming.contains(type) == true
+    }
+
+    /// Sends a packet offering `size` bytes from `file`, and returns once the device has taken them all.
+    func offer(_ type: String, _ body: [String: Any], size: Int64, from file: FileHandle, to id: String,
+               progress: @escaping @Sendable (Int64) -> Bool) async throws {
+        guard let link = links[id], let pinned = stored[id]?.certificate, let me = shared.me else {
+            throw KDEError("the device isn't connected")
+        }
+        let (listener, port) = try KDELink.listenForPayload()
+        guard link.send(type, body, payload: KDEPayload(size: size, port: port)) else {
+            Darwin.close(listener)
+            throw KDEError("the device went away")
+        }
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, Error>) in
+            Thread.detachNewThread {
+                do {
+                    try KDELink.serve(listener, size: size, deviceID: id, pinned: pinned, me: me, from: file, progress: progress)
+                    done.resume()
+                } catch {
+                    done.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     var pairedOnline: [Device] { devices.filter { $0.paired && $0.online } }
 
     // MARK: Actions

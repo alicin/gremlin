@@ -33,8 +33,12 @@ enum KDEPacket {
         ["phone", "tablet"].contains(type as? String)
     }
 
-    static func encode(_ type: String, _ body: [String: Any]) -> Data {
-        let packet: [String: Any] = ["id": Int(Date().timeIntervalSince1970 * 1000), "type": type, "body": body]
+    static func encode(_ type: String, _ body: [String: Any], payload: KDEPayload? = nil) -> Data {
+        var packet: [String: Any] = ["id": Int(Date().timeIntervalSince1970 * 1000), "type": type, "body": body]
+        if let payload {
+            packet["payloadSize"] = payload.size
+            packet["payloadTransferInfo"] = ["port": Int(payload.port)]
+        }
         var data = (try? JSONSerialization.data(withJSONObject: packet)) ?? Data()
         data.append(0x0A)
         return data
@@ -122,8 +126,8 @@ final class KDELink: @unchecked Sendable {
     }
 
     @discardableResult
-    func send(_ type: String, _ body: [String: Any]) -> Bool {
-        let data = KDEPacket.encode(type, body)
+    func send(_ type: String, _ body: [String: Any], payload: KDEPayload? = nil) -> Bool {
+        let data = KDEPacket.encode(type, body, payload: payload)
         lock.lock()
         defer { lock.unlock() }
         guard !closed else { return false }
@@ -250,6 +254,62 @@ final class KDELink: @unchecked Sendable {
                 throw KDEError("the device stopped sending at \(received) of \(payload.size) bytes (\(status))")
             }
         }
+    }
+
+    /// Opens a port for a payload in the range the protocol sets aside for them.
+    static func listenForPayload() throws -> (fd: Int32, port: UInt16) {
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { throw KDEError("no socket") }
+        var on: Int32 = 1
+        setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+        guard let port = (UInt16(1739)...1764).first(where: { KDESockets.bind(fd, port: $0) }), listen(fd, 1) == 0 else {
+            Darwin.close(fd)
+            throw KDEError("no free port in 1739–1764")
+        }
+        return (fd, port)
+    }
+
+    /// Hands a payload to the device that comes for it on `listener`, which this closes. The device connects, so this
+    /// Mac is the TLS server.
+    static func serve(_ listener: Int32, size: Int64, deviceID: String, pinned: Data, me: KDEMe,
+                      from file: FileHandle, progress: (Int64) -> Bool) throws {
+        var poller = pollfd(fd: listener, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&poller, 1, 60_000)
+        let fd = ready == 1 ? Darwin.accept(listener, nil, nil) : -1
+        Darwin.close(listener)
+        guard fd >= 0 else { throw KDEError("the device didn't come for the file") }
+        defer { Darwin.close(fd) }
+        prepare(fd)
+        let (context, connection, _) = try handshake(fd, server: true, me: me, expected: deviceID, pinned: pinned)
+        defer {
+            SSLClose(context)
+            connection.deallocate()
+        }
+        var sent: Int64 = 0
+        while sent < size {
+            guard let chunk = try file.read(upToCount: Int(min(1 << 18, size - sent))), !chunk.isEmpty else {
+                throw KDEError("the file got shorter while it was being sent")
+            }
+            try chunk.withUnsafeBytes { bytes in
+                var offset = 0
+                while offset < bytes.count {
+                    var written = 0
+                    let status = SSLWrite(context, bytes.baseAddress!.advanced(by: offset), bytes.count - offset, &written)
+                    offset += written
+                    if status != noErr && status != errSSLWouldBlock && written == 0 {
+                        throw KDEError("the device stopped taking it at \(sent + Int64(offset)) of \(size) bytes (\(status))")
+                    }
+                }
+            }
+            sent += Int64(chunk.count)
+            guard progress(sent) else { throw KDEError("stopped") }
+        }
+        // The device reads until the stream ends rather than counting bytes, so this ends it, then waits for the device
+        // to hang up: closing with its reply unread would reset the connection and could cut off the last bytes.
+        SSLClose(context)
+        shutdown(fd, SHUT_WR)
+        var scrap = [UInt8](repeating: 0, count: 4096)
+        while Darwin.read(fd, &scrap, scrap.count) > 0 {}
     }
 
     private static func handshake(_ fd: Int32, server: Bool, me: KDEMe, expected: String, pinned: Data?) throws

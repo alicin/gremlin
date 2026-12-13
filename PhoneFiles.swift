@@ -1,11 +1,12 @@
 import AppKit
 import UserNotifications
 
-/// What a phone shares to this Mac: files land in Downloads, links go through Links, and text goes on the clipboard.
+/// Files to and from phones. What a phone shares lands in Downloads, its links go through Links and its text goes on
+/// the clipboard; files dropped on the paw or the shelf go to the phone.
 @MainActor
 final class PhoneFiles: NSObject, ObservableObject {
     struct Transfer: Equatable {
-        var from: String
+        var device: String
         var name: String
         var done: Int64
         var total: Int64
@@ -15,6 +16,8 @@ final class PhoneFiles: NSObject, ObservableObject {
 
     /// Shares coming in now, by device.
     @Published private(set) var transfers: [String: Transfer] = [:]
+    /// Files going out now, by device.
+    @Published private(set) var outgoing: [String: Transfer] = [:]
 
     private struct Batch {
         var expected = 1
@@ -30,6 +33,7 @@ final class PhoneFiles: NSObject, ObservableObject {
     private let clipboard: PhoneClipboard
     private var batches: [String: Batch] = [:]
     private var lastShown: [String: Date] = [:]
+    private var queues: [String: Task<Void, Never>] = [:]
 
     private static let revealKey = "gremlinReveal"
 
@@ -40,7 +44,8 @@ final class PhoneFiles: NSObject, ObservableObject {
     }
 
     func start() {
-        phones.declare(incoming: ["kdeconnect.share.request", "kdeconnect.share.request.update"])
+        let types = ["kdeconnect.share.request", "kdeconnect.share.request.update"]
+        phones.declare(incoming: types, outgoing: types)
         phones.on("kdeconnect.share.request", withPayload: { [weak self] id, body, payload in
             self?.received(body, payload: payload, from: id)
         })
@@ -123,7 +128,7 @@ final class PhoneFiles: NSObject, ObservableObject {
 
     private func show(_ id: String, name: String) {
         guard let batch = batches[id] else { return }
-        transfers[id] = Transfer(from: phones.name(of: id), name: name, done: batch.done, total: max(batch.total, batch.done),
+        transfers[id] = Transfer(device: phones.name(of: id), name: name, done: batch.done, total: max(batch.total, batch.done),
                                  files: batch.expected, received: batch.saved.count + batch.failed.count)
     }
 
@@ -149,6 +154,124 @@ final class PhoneFiles: NSObject, ObservableObject {
             notify("\(batch.failed.count == 1 ? batch.failed[0] : "\(batch.failed.count) files") didn't arrive from \(from)",
                    "The phone stopped sending. Share again to retry.")
         }
+    }
+
+    // MARK: Sending
+
+    /// Sends to the one phone that's connected, or asks which when there are several, with a menu under `view`.
+    func send(_ urls: [URL], near view: NSView?) {
+        let online = phones.pairedOnline
+        guard !urls.isEmpty else { return }
+        guard let first = online.first else {
+            return notify("No phone is connected", "Open KDE Connect on the phone, on the same Wi-Fi or on Tailscale.")
+        }
+        guard online.count > 1, let view else { return send(urls, to: first.id) }
+        let menu = NSMenu()
+        menu.addItem(withTitle: urls.count == 1 ? "Send “\(urls[0].lastPathComponent)” to" : "Send \(urls.count) files to", action: nil, keyEquivalent: "")
+            .isEnabled = false
+        for phone in online {
+            let item = MenuAction(title: phone.name) { [weak self] in self?.send(urls, to: phone.id) }
+            menu.addItem(item)
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: view.bounds.height + 4), in: view)
+    }
+
+    /// Sends files to a phone one after another, after anything still going to it.
+    func send(_ urls: [URL], to id: String) {
+        let previous = queues[id]
+        queues[id] = Task { [weak self] in
+            await previous?.value
+            await self?.deliver(urls, to: id)
+        }
+    }
+
+    private func deliver(_ urls: [URL], to id: String) async {
+        let to = phones.name(of: id)
+        var files: [(url: URL, size: Int64, attributes: [FileAttributeKey: Any])] = []
+        var skipped: [String] = []
+        for url in Self.expand(urls) {
+            guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+                  attributes[.type] as? FileAttributeType == .typeRegular else {
+                skipped.append(url.lastPathComponent)
+                continue
+            }
+            files.append((url, (attributes[.size] as? NSNumber)?.int64Value ?? 0, attributes))
+        }
+        if !skipped.isEmpty { Log.write("KDE Connect: not sending \(skipped.joined(separator: ", ")), which aren't plain files") }
+        guard !files.isEmpty else {
+            return notify("Nothing to send to \(to)", "Apps and other packages don't go as they are. Compress them first.")
+        }
+        guard phones.accepts("kdeconnect.share.request", id) else {
+            return notify("\(to) isn't taking files", "Check that KDE Connect is connected on the phone and its Share plugin is on.")
+        }
+        let total = files.reduce(0) { $0 + $1.size }
+        phones.send("kdeconnect.share.request.update", ["numberOfFiles": files.count, "totalPayloadSize": total], to: id)
+        outgoing[id] = Transfer(device: to, name: files[0].url.lastPathComponent, done: 0, total: total, files: files.count, received: 0)
+        Log.write("KDE Connect: sending \(files.count) file\(files.count == 1 ? "" : "s"), \(total) bytes, to \(to)")
+
+        var done: Int64 = 0
+        var sent: [String] = []
+        var failure: (name: String, error: Error)?
+        for file in files {
+            outgoing[id]?.name = file.url.lastPathComponent
+            var body: [String: Any] = ["filename": file.url.lastPathComponent, "numberOfFiles": files.count, "totalPayloadSize": total, "open": false]
+            if let date = file.attributes[.modificationDate] as? Date { body["lastModified"] = Int(date.timeIntervalSince1970 * 1000) }
+            if let date = file.attributes[.creationDate] as? Date { body["creationTime"] = Int(date.timeIntervalSince1970 * 1000) }
+            let before = done
+            do {
+                let handle = try FileHandle(forReadingFrom: file.url)
+                defer { try? handle.close() }
+                try await phones.offer("kdeconnect.share.request", body, size: file.size, from: handle, to: id) { [weak self] bytes in
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated { self?.sending(id, bytes: before + bytes) }
+                    }
+                    return true
+                }
+            } catch {
+                failure = (file.url.lastPathComponent, error)
+                break
+            }
+            done += file.size
+            sent.append(file.url.lastPathComponent)
+            outgoing[id]?.done = done
+            outgoing[id]?.received = sent.count
+        }
+        outgoing[id] = nil
+        if let failure {
+            Log.write("KDE Connect: couldn't send \(failure.name) to \(to): \(failure.error)")
+            let rest = sent.isEmpty ? "" : " \(sent.count) of \(files.count) went before it."
+            notify("Couldn't send \(failure.name) to \(to)", "\(failure.error).\(rest)")
+        } else {
+            Log.write("KDE Connect: sent \(sent.joined(separator: ", ")) to \(to)")
+            notify(sent.count == 1 ? "Sent \(sent[0]) to \(to)" : "Sent \(sent.count) files to \(to)", "It's in the phone's Downloads.")
+        }
+    }
+
+    /// A folder sends the files in it, since the phone puts everything in one Downloads folder. Hidden files are left out,
+    /// and an app or other package is left whole for the caller to skip.
+    private static func expand(_ urls: [URL]) -> [URL] {
+        var result: [URL] = []
+        for url in urls.map({ $0.resolvingSymlinksInPath() }) {
+            let values = try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])
+            guard values?.isDirectory == true, values?.isPackage != true,
+                  let walker = FileManager.default.enumerator(at: url, includingPropertiesForKeys: [.isRegularFileKey],
+                                                              options: [.skipsHiddenFiles, .skipsPackageDescendants]) else {
+                result.append(url)
+                continue
+            }
+            let inside = walker.compactMap { $0 as? URL }
+                .filter { (try? $0.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true }
+                .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            result += inside.isEmpty ? [url] : inside
+        }
+        return result
+    }
+
+    private func sending(_ id: String, bytes: Int64) {
+        guard outgoing[id] != nil else { return }
+        if let last = lastShown["out-" + id], Date().timeIntervalSince(last) < 0.25 { return }
+        lastShown["out-" + id] = Date()
+        outgoing[id]?.done = max(outgoing[id]?.done ?? 0, bytes)
     }
 
     private func notify(_ title: String, _ body: String, reveal: [URL] = []) {
@@ -209,5 +332,77 @@ extension PhoneFiles: UNUserNotificationCenterDelegate {
         await MainActor.run {
             if !urls.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(urls) }
         }
+    }
+}
+
+private final class MenuAction: NSMenuItem {
+    private let run: () -> Void
+
+    init(title: String, run: @escaping () -> Void) {
+        self.run = run
+        super.init(title: title, action: #selector(chosen), keyEquivalent: "")
+        target = self
+    }
+
+    required init(coder: NSCoder) { fatalError() }
+
+    @objc private func chosen() { run() }
+}
+
+/// Files dropped on the paw go to the phone. The status item's window takes drags for its button.
+@MainActor
+final class PawDrop: NSObject, NSWindowDelegate, NSDraggingDestination {
+    weak var button: NSStatusBarButton?
+    private let dropped: ([URL]) -> Void
+
+    init(dropped: @escaping ([URL]) -> Void) {
+        self.dropped = dropped
+    }
+
+    private static func files(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+
+    func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard !Self.files(sender).isEmpty else { return [] }
+        button?.highlight(true)
+        return .copy
+    }
+
+    func draggingExited(_ sender: NSDraggingInfo?) {
+        button?.highlight(false)
+    }
+
+    func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        button?.highlight(false)
+        let urls = Self.files(sender)
+        guard !urls.isEmpty else { return false }
+        dropped(urls)
+        return true
+    }
+}
+
+/// Answers the Services menu: links go to Links, and files to the phone.
+@MainActor
+final class ServicesProvider: NSObject {
+    private let links: Links
+    private let files: PhoneFiles
+
+    init(links: Links, files: PhoneFiles) {
+        self.links = links
+        self.files = files
+    }
+
+    @objc func openLinks(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        links.openLinks(pasteboard, userData: userData, error: error)
+    }
+
+    @objc func sendToPhone(_ pasteboard: NSPasteboard, userData: String, error: AutoreleasingUnsafeMutablePointer<NSString>) {
+        let urls = pasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard !urls.isEmpty else {
+            error.pointee = "There are no files in the selection."
+            return
+        }
+        files.send(urls, near: nil)
     }
 }
