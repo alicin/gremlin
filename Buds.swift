@@ -26,6 +26,11 @@ final class Buds: NSObject, ObservableObject {
     @Published private(set) var noiseModes: [BudsStream.Noise] = []
     /// The buds only switch noise control with both of them in ears.
     @Published private(set) var noiseSettable = false
+    @Published private(set) var switches: [Maestro.Switch: Bool] = [:]
+    @Published private(set) var eq: [Double]?
+    @Published private(set) var balance: Int?
+    @Published private(set) var hold: (left: Maestro.HoldAction, right: Maestro.HoldAction)?
+    @Published private(set) var settingsReady = false
 
     private let link: PeerLink
     private let phones: KDEConnect
@@ -46,6 +51,10 @@ final class Buds: NSObject, ObservableObject {
     private var phonePlayers: [String: (id: String, playing: Bool)] = [:]
     private var handedToPhoneAt = Date.distantPast
     private let stream = BudsStream()
+    private let maestro = Maestro()
+    private var maestroTriedAt = Date.distantPast
+    /// The settings channel knows the case's level, which the Fast Pair one leaves out.
+    private var maestroBattery: Maestro.Battery?
     private var streamTriedAt = Date.distantPast
 
     init(link: PeerLink, phones: KDEConnect) {
@@ -57,8 +66,21 @@ final class Buds: NSObject, ObservableObject {
 
     func start() {
         stream.onBattery = { [weak self] left, right, inCase in
+            guard self?.maestroBattery == nil else { return }
             self?.battery = (left, right, inCase)
         }
+        maestro.onBattery = { [weak self] battery in
+            self?.maestroBattery = battery
+            self?.battery = (battery.left, battery.right, battery.inCase)
+        }
+        maestro.onSwitch = { [weak self] which, on in self?.switches[which] = on }
+        maestro.onEQ = { [weak self] bands in self?.eq = bands }
+        maestro.onBalance = { [weak self] value in self?.balance = value }
+        maestro.onHold = { [weak self] left, right in
+            if let left, let right { self?.hold = (left, right) }
+        }
+        maestro.onReady = { [weak self] in self?.settingsReady = true }
+        maestro.onClose = { [weak self] in self?.clearSettings() }
         stream.onNoise = { [weak self] current, offered, settable in
             if self?.noise != current { Log.write("Buds: noise control is \(current)") }
             self?.noise = current
@@ -215,7 +237,9 @@ final class Buds: NSObject, ObservableObject {
             MainActor.assumeIsolated {
                 // An open channel would hold the link up after the device is told to close it.
                 self.stream.close()
+                self.maestro.close()
                 self.clearStatus()
+                self.clearSettings()
                 device.closeConnection()
                 self.waitForDisconnect(device, until: Date().addingTimeInterval(6))
             }
@@ -257,6 +281,26 @@ final class Buds: NSObject, ObservableObject {
         stream.setNoise(mode)
     }
 
+    func set(_ which: Maestro.Switch, _ on: Bool) {
+        switches[which] = on
+        maestro.set(which, on)
+    }
+
+    func setEQ(_ bands: [Double]) {
+        eq = bands
+        maestro.setEQ(bands)
+    }
+
+    func setBalance(_ value: Int) {
+        balance = value
+        maestro.setBalance(value)
+    }
+
+    func setHold(left: Maestro.HoldAction, right: Maestro.HoldAction) {
+        hold = (left, right)
+        maestro.setHold(left: left, right: right)
+    }
+
     /// Battery and noise control come over the buds' Fast Pair channel, which only this Mac's own connection carries.
     private func followStream(here: Bool) {
         if here, let device, !stream.isOpen, Date().timeIntervalSince(streamTriedAt) > 30 {
@@ -266,6 +310,22 @@ final class Buds: NSObject, ObservableObject {
             stream.close()
             clearStatus()
         }
+        if here, let device, !maestro.isOpen, Date().timeIntervalSince(maestroTriedAt) > 30 {
+            maestroTriedAt = Date()
+            if !maestro.open(device) { Log.write("Buds: no settings channel on them") }
+        } else if !here, maestro.isOpen {
+            maestro.close()
+            clearSettings()
+        }
+    }
+
+    private func clearSettings() {
+        settingsReady = false
+        switches = [:]
+        eq = nil
+        balance = nil
+        hold = nil
+        maestroBattery = nil
     }
 
     private func clearStatus() {
@@ -277,10 +337,12 @@ final class Buds: NSObject, ObservableObject {
 
     private func updatePlace(peer: String?) {
         guard !moving, !releasing else { return }
-        place = if device == nil { .unknown }
+        let place: Place = if device == nil { .unknown }
             else if device?.isConnected() == true { .here }
             else if peerHolds == true, let peer { .otherMac(peer) }
             else { .away }
+        // Home's height follows the buds, so an unchanged place mustn't redraw it every second.
+        if place != self.place { self.place = place }
     }
 
     private func findDevice() {

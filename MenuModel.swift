@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 // What the popover and the shelf show. AppDelegate fills it in from the features and carries out its actions.
@@ -149,7 +150,15 @@ final class MenuModel: ObservableObject {
         self.clipboard = clipboard
         self.files = files
         self.buds = buds
+        // Home's height depends on how much the buds' tile shows.
+        budsShape = Publishers.CombineLatest3(buds.$name, buds.$place, buds.$settingsReady)
+            .map { HomeBudsTile.shape(name: $0, place: $1, ready: $2) }
+            .removeDuplicates()
+            .dropFirst()
+            .sink { [weak self] _ in self?.objectWillChange.send() }
     }
+
+    private var budsShape: AnyCancellable?
 }
 
 // The settings keys, shared by the popover, the shelf and the features they switch.
