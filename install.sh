@@ -31,7 +31,11 @@ build="$(mktemp -d)"
 trap 'rm -rf "$build"' EXIT
 
 # Screen Recording grants follow the signing certificate, so a stable one keeps the grant across rebuilds.
-if ! security find-identity -p codesigning "$keychain" | grep -q "\"$identity\""; then
+# An Apple Development certificate also keeps keychain access: macOS ties that to the team, not to each build.
+apple_identity=$(security find-identity -v -p codesigning "$keychain" | awk '/"Apple Development: / { print $2; exit }')
+if [[ -n "$apple_identity" ]]; then
+    identity=$apple_identity
+elif ! security find-identity -p codesigning "$keychain" | grep -q "\"$identity\""; then
     echo "Creating the \"$identity\" certificate in the login keychain..."
     # macOS's own openssl: `security import` rejects the PKCS#12 that Homebrew's OpenSSL 3+ writes.
     /usr/bin/openssl req -x509 -newkey rsa:2048 -nodes -days 3650 \

@@ -504,7 +504,7 @@ For meeting transcripts and the compressed video, also install whisper.cpp and f
 brew install whisper-cpp ffmpeg
 ```
 
-The app is signed with a self-signed "Gremlin Code Signing" certificate that the installer creates in your login keychain the first time. macOS ties permissions to that certificate, so they survive rebuilds. The first build may ask to let `codesign` use the key; choose Always Allow.
+The app is signed with a self-signed "Gremlin Code Signing" certificate that the installer creates in your login keychain the first time. macOS ties permissions to that certificate, so they survive rebuilds. The first build may ask to let `codesign` use the key; choose Always Allow. If your login keychain has an Apple Development certificate (Xcode › Settings › Accounts › Manage Certificates), the installer signs with that instead. Then the keychain stops asking for Gremlin's saved secrets after every rebuild, since macOS ties those to the developer team rather than to each build. Switching certificates asks for permissions and keychain access once more.
 
 ### Permissions
 
