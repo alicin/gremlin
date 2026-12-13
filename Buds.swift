@@ -21,7 +21,8 @@ final class Buds: NSObject, ObservableObject {
     @Published private(set) var note: String?
     @Published private(set) var phoneCall = false
     @Published private(set) var bluetoothAllowed = CBManager.authorization == .allowedAlways
-    /// Kept after the buds leave, with when it was last heard, which the open case keeps fresh.
+    /// Kept after the buds leave, with when it was last heard: once they're in their case or on the phone, nothing
+    /// short of connecting them here, which takes this Mac's audio, can read it.
     @Published private(set) var battery: (left: BudsStream.Level?, right: BudsStream.Level?, case: BudsStream.Level?)?
     @Published private(set) var batteryAt: Date?
     @Published private(set) var noise: BudsStream.Noise?
@@ -54,8 +55,6 @@ final class Buds: NSObject, ObservableObject {
     private var handedToPhoneAt = Date.distantPast
     private let stream = BudsStream()
     private let maestro = Maestro()
-    private let adverts = BudsAdverts()
-    private var listening = false
     private var maestroTriedAt = Date.distantPast
     /// The settings channel knows the case's level, which the Fast Pair one leaves out.
     private var maestroBattery: Maestro.Battery?
@@ -72,11 +71,6 @@ final class Buds: NSObject, ObservableObject {
         stream.onBattery = { [weak self] left, right, inCase in
             guard self?.maestroBattery == nil else { return }
             self?.updateBattery(left, right, inCase)
-        }
-        adverts.onBattery = { [weak self] left, right, inCase in
-            guard let self else { return }
-            if batteryAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true { Log.write("Buds: battery from their case's broadcast") }
-            updateBattery(left ?? battery?.left, right ?? battery?.right, inCase ?? battery?.case)
         }
         maestro.onBattery = { [weak self] battery in
             self?.maestroBattery = battery
@@ -318,13 +312,6 @@ final class Buds: NSObject, ObservableObject {
         } else if !here, stream.isOpen {
             stream.close()
             clearStatus()
-        }
-        if !here, device != nil, !listening {
-            listening = true
-            adverts.start()
-        } else if here, listening {
-            listening = false
-            adverts.stop()
         }
         if here, let device, !maestro.isOpen, Date().timeIntervalSince(maestroTriedAt) > 30 {
             maestroTriedAt = Date()

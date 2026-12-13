@@ -18,7 +18,7 @@ struct HomeBudsTile: View {
         case .hidden: 0
         case .compact: 54
         case .away: 92
-        case .full: 180
+        case .full: 222
         }
     }
 
@@ -46,8 +46,8 @@ struct HomeBudsTile: View {
             }
             if full {
                 if let noise = buds.noise {
-                    NoiseStrip(modes: buds.noiseModes, current: noise, enabled: buds.noiseSettable) { buds.setNoise($0) }
-                        .frame(height: 26)
+                    NoiseModes(modes: buds.noiseModes, current: noise, enabled: buds.noiseSettable) { buds.setNoise($0) }
+                        .frame(height: 64)
                 }
                 HStack(spacing: 8) {
                     PillToggle(symbol: "person.wave.2.fill", title: "Conversation", on: buds.switches[.conversationDetection]) {
@@ -100,7 +100,6 @@ struct HomeBudsTile: View {
 
 @MainActor
 enum BudsText {
-    /// The open case broadcasts every few seconds, so anything older is the last reading before the lid closed.
     static func age(_ at: Date, now: Date) -> String {
         let minutes = Int(now.timeIntervalSince(at) / 60)
         if minutes < 1 { return "Now" }
@@ -162,6 +161,56 @@ struct BudsBatteryGlyph: View {
             }
             .frame(width: 38, height: 18)
             RoundedRectangle(cornerRadius: 1, style: .continuous).fill(Color.primary.opacity(0.3)).frame(width: 2, height: 6)
+        }
+    }
+}
+
+/// The modes as Control Center style buttons: an icon that fills with color for the mode in use, and its name.
+struct NoiseModes: View {
+    let modes: [BudsStream.Noise]
+    let current: BudsStream.Noise
+    let enabled: Bool
+    let choose: (BudsStream.Noise) -> Void
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ForEach([BudsStream.Noise.cancelling, .adaptive, .transparency, .off].filter(modes.contains), id: \.self) { mode in
+                let on = mode == current
+                Button { if !on { choose(mode) } } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: Self.symbol(mode))
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(on ? Color.white : Color.primary)
+                            .frame(width: 30, height: 30)
+                            .background(Circle().fill(on ? Palette.mint : Palette.well2))
+                            .shadow(color: on ? Palette.mint.opacity(0.45) : .clear, radius: 4, y: 1)
+                        Text(mode == .cancelling ? "ANC" : NoiseStrip.name(mode))
+                            .font(.system(size: 11, weight: on ? .semibold : .medium))
+                            .foregroundStyle(on ? Color.primary : Color.secondary)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Palette.well2.opacity(on ? 1 : 0.55)))
+                    .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                }
+                .buttonStyle(PressStyle())
+                .help(NoiseStrip.name(mode))
+                .accessibilityLabel(NoiseStrip.name(mode))
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.5)
+        .help(enabled ? "" : "Noise control changes with both buds in")
+        .animation(Motion.snappy, value: current)
+    }
+
+    static func symbol(_ mode: BudsStream.Noise) -> String {
+        switch mode {
+        case .cancelling: "waveform.slash"
+        case .adaptive: "sparkles"
+        case .transparency: "ear.fill"
+        case .off: "circle.slash"
         }
     }
 }
