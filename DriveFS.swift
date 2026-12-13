@@ -131,6 +131,8 @@ final class DriveFS: @unchecked Sendable {
     let keepMacFiles: Bool
     let overlay: String
     let fsid: UInt64
+    let watchdog: Bool
+    let accessTimes: Bool
     var onConnection: (@Sendable (Connection) -> Void)?
 
     private let launch: () -> SFTPClient
@@ -155,12 +157,15 @@ final class DriveFS: @unchecked Sendable {
     private var opening: [OpenKey: Task<OpenFile, Error>] = [:]
     private var sweeper: DispatchSourceTimer?
 
-    init(folder: String, readOnly: Bool, keepMacFiles: Bool, overlay: String, fsid: UInt64, launch: @escaping () -> SFTPClient) {
+    init(folder: String, readOnly: Bool, keepMacFiles: Bool, overlay: String, fsid: UInt64, watchdog: Bool = true,
+         accessTimes: Bool = true, launch: @escaping () -> SFTPClient) {
         self.folder = folder
         self.readOnly = readOnly
         self.keepMacFiles = keepMacFiles
         self.overlay = overlay
         self.fsid = fsid
+        self.watchdog = watchdog
+        self.accessTimes = accessTimes
         self.launch = launch
     }
 
@@ -199,12 +204,14 @@ final class DriveFS: @unchecked Sendable {
     }
 
     // After a sleep or a network change the connection can look fine and be dead. One that doesn't answer in a few
-    // seconds is dropped, and the next one starts right away.
+    // seconds is dropped, and the next one starts right away. A local server has no connection to go stale, and a
+    // slow answer from it is the network behind it, so it's left running.
     func check() async {
         guard let client = lock.withLock({ sftp }), client.isAlive else {
             _ = try? await reconnect(force: true)
             return
         }
+        guard watchdog else { return }
         let watchdog = Task {
             try await Task.sleep(for: .seconds(6))
             client.terminate()
@@ -292,8 +299,13 @@ final class DriveFS: @unchecked Sendable {
         var wanted = SFTPAttributes(size: changes.size, permissions: changes.mode.map { $0 & 0o7777 })
         if changes.atime != nil || changes.mtime != nil {
             let now = UInt32(Date().timeIntervalSince1970)
-            wanted.atime = changes.atime?.seconds ?? current.atime ?? now
-            wanted.mtime = changes.mtime?.seconds ?? current.mtime ?? now
+            let mtime = changes.mtime?.seconds ?? current.mtime ?? now
+            // Without access times, a change that only sets one, as Quick Look makes after reading, would send back the
+            // modification time cut to the second, and the server would keep the cut one.
+            if accessTimes || mtime != current.mtime {
+                wanted.atime = changes.atime?.seconds ?? current.atime ?? now
+                wanted.mtime = mtime
+            }
         }
         if !wanted.isEmpty {
             try await remote(retry: true) { try await $0.setstat(self.remotePath(path), wanted) }
@@ -928,6 +940,18 @@ final class DriveFS: @unchecked Sendable {
             return file.users <= 0
         }
         if close { Task { try? await file.client.close(file.handle) } }
+    }
+
+    /// Closes write handles no request is using, and returns how many are still open. rclone only starts uploading a
+    /// file once its handle is closed.
+    func finishWrites() async -> Int {
+        let idle: [OpenFile] = lock.withLock {
+            let idle = openFiles.filter { $0.key.write && $0.value.users <= 0 }
+            idle.keys.forEach { openFiles[$0] = nil }
+            return Array(idle.values)
+        }
+        for file in idle where file.client.isAlive { try? await file.client.close(file.handle) }
+        return lock.withLock { openFiles.keys.filter(\.write).count + opening.keys.filter(\.write).count }
     }
 
     private func sweep() {

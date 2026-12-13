@@ -2,21 +2,28 @@ import AppKit
 import Network
 
 struct Drive: Codable, Identifiable, Equatable {
+    enum Kind: String, Codable {
+        case ssh, google
+    }
+
     var id = UUID()
+    var kind = Kind.ssh
     var name: String
     var host: String
     var folder = ""
     var mountAtLaunch = false
     var readOnly = false
 
-    init(name: String, host: String) {
+    init(name: String, host: String, kind: Kind = .ssh) {
         self.name = name
         self.host = host
+        self.kind = kind
     }
 
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         id = try values.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        kind = try values.decodeIfPresent(Kind.self, forKey: .kind) ?? .ssh
         name = try values.decodeIfPresent(String.self, forKey: .name) ?? ""
         host = try values.decodeIfPresent(String.self, forKey: .host) ?? ""
         folder = try values.decodeIfPresent(String.self, forKey: .folder) ?? ""
@@ -24,8 +31,13 @@ struct Drive: Codable, Identifiable, Equatable {
         readOnly = try values.decodeIfPresent(Bool.self, forKey: .readOnly) ?? false
     }
 
-    var title: String { name.isEmpty ? host : name }
-    var place: String { folder.isEmpty ? host : "\(host):\(folder)" }
+    var isGoogle: Bool { kind == .google }
+    var isReady: Bool { isGoogle || !host.trimmingCharacters(in: .whitespaces).isEmpty }
+    var title: String { name.isEmpty ? (isGoogle ? "Google Drive" : host) : name }
+    var place: String {
+        if isGoogle { return folder.isEmpty ? "My Drive" : "My Drive/\(folder)" }
+        return folder.isEmpty ? host : "\(host):\(folder)"
+    }
 }
 
 struct DriveConfig: Codable {
@@ -57,10 +69,14 @@ final class Drives: ObservableObject {
         var problem: String?
         var offline = false
         var inUse = false
+        var signIn = false
+        var uploading = 0
+        var leftBehind = 0
     }
 
     private struct Session {
         let fs: DriveFS
+        let rclone: RcloneDrive?
         var server: NFSServer?
         var point: URL?
     }
@@ -77,6 +93,7 @@ final class Drives: ObservableObject {
     private var lastNetwork: NWPath.Status?
     private var watchers: [NSObjectProtocol] = []
     private var poll: Timer?
+    private var forced: Set<UUID> = []
 
     init(folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Gremlin")) {
         self.folder = folder
@@ -118,6 +135,9 @@ final class Drives: ObservableObject {
             center.addObserver(forName: NSWorkspace.didWakeNotification, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.networkChanged() }
             },
+            NotificationCenter.default.addObserver(forName: GoogleAccount.changed, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.googleAccountChanged() }
+            },
         ]
         network.pathUpdateHandler = { [weak self] path in
             Task { @MainActor in
@@ -147,12 +167,23 @@ final class Drives: ObservableObject {
         return sshHosts.filter { !used.contains($0) }
     }
 
+    // One at most: two would share rclone's cache.
+    var canAddGoogle: Bool { !config.drives.contains(where: \.isGoogle) }
+
     // MARK: Drives
 
     @discardableResult
     func add(host: String) -> Drive {
         var drive = Drive(name: host, host: host)
         if host.isEmpty { drive.name = "" }
+        config.drives.append(drive)
+        return drive
+    }
+
+    @discardableResult
+    func addGoogle() -> Drive? {
+        guard canAddGoogle else { return nil }
+        let drive = Drive(name: "", host: "", kind: .google)
         config.drives.append(drive)
         return drive
     }
@@ -167,7 +198,7 @@ final class Drives: ObservableObject {
             guard let self else { return }
             config.drives.removeAll { $0.id == drive.id }
             statuses[drive.id] = nil
-            if !config.drives.contains(where: { $0.host == drive.host }) { Askpass.forget(host: drive.host) }
+            if !drive.isGoogle, !config.drives.contains(where: { $0.host == drive.host }) { Askpass.forget(host: drive.host) }
             let overlay = overlayFolder(drive)
             if FileManager.default.fileExists(atPath: overlay.path) { try? FileManager.default.trashItem(at: overlay, resultingItemURL: nil) }
         }
@@ -183,15 +214,19 @@ final class Drives: ObservableObject {
             return
         }
         guard sessions[drive.id] == nil else { return }
-        guard Self.isUsable(drive.host) else {
+        guard drive.isGoogle || Self.isUsable(drive.host) else {
             return set(drive.id) { $0 = Status(problem: "Add a host to connect to") }
         }
         set(drive.id) { $0 = Status(phase: .connecting) }
+        // Google Drive comes back after a restart if it was mounted, and stays off once ejected.
+        if drive.isGoogle, !drive.mountAtLaunch { update(drive.id) { $0.mountAtLaunch = true } }
         let state = FileManager.default.temporaryDirectory.appendingPathComponent("gremlin-askpass-\(drive.id.uuidString)")
-        let environment = Askpass.environment(host: drive.host, name: drive.title, state: state)
+        let environment = drive.isGoogle ? [:] : Askpass.environment(host: drive.host, name: drive.title, state: state)
         let host = drive.host
+        let rclone = drive.isGoogle ? RcloneDrive(readOnly: drive.readOnly) : nil
         let fs = DriveFS(folder: drive.folder, readOnly: drive.readOnly, keepMacFiles: config.keepMacFiles, overlay: overlayFolder(drive).path,
-                         fsid: withUnsafeBytes(of: drive.id.uuid) { $0.loadUnaligned(as: UInt64.self) }) {
+                         fsid: withUnsafeBytes(of: drive.id.uuid) { $0.loadUnaligned(as: UInt64.self) }, watchdog: rclone == nil, accessTimes: rclone == nil) {
+            if let rclone { return rclone.launch() }
             // Each new connection gets one go at a saved password before asking.
             try? FileManager.default.removeItem(at: state)
             return SFTPClient(executable: "/usr/bin/ssh", arguments: Self.sshArguments(host), environment: environment)
@@ -199,9 +234,11 @@ final class Drives: ObservableObject {
         fs.onConnection = { [weak self] change in
             Task { @MainActor in self?.connection(drive.id, change) }
         }
-        sessions[drive.id] = Session(fs: fs)
+        sessions[drive.id] = Session(fs: fs, rclone: rclone)
         Task {
             do {
+                try await rclone?.prepare()
+                guard sessions[drive.id]?.fs === fs else { return }
                 try await fs.connect()
                 guard sessions[drive.id]?.fs === fs else { return }
                 let server = try NFSServer(fs: fs, export: "/" + Self.safeName(drive.title))
@@ -221,14 +258,28 @@ final class Drives: ObservableObject {
                 }
                 sessions[drive.id]?.point = point
                 set(drive.id) { $0 = Status(phase: .mounted) }
+                if rclone != nil {
+                    let left = await RcloneDrive.leftBehind()
+                    if left > 0 {
+                        Log.write("Google Drive: files from an earlier sign-in that never uploaded: \(left), in \(RcloneDrive.folder.path)")
+                        set(drive.id) { $0.leftBehind = left }
+                    }
+                }
                 Log.write("Mounted \(drive.place) at \(point.path)")
                 if reveal { NSWorkspace.shared.open(point) }
             } catch {
                 guard sessions[drive.id]?.fs === fs else { return }
                 close(drive.id)
-                let message = Self.explain((error as? SFTPError)?.message ?? error.localizedDescription, host: host)
+                let raw = (error as? SFTPError)?.message ?? error.localizedDescription
+                let (message, signIn) = if let error = error as? GoogleMountError {
+                    (error.message, error.signIn)
+                } else if drive.isGoogle {
+                    RcloneDrive.explain(raw)
+                } else {
+                    (Self.explain(raw, host: host), false)
+                }
                 Log.write("Couldn't mount \(drive.place): \(message)")
-                set(drive.id) { $0 = Status(problem: message) }
+                set(drive.id) { $0 = Status(problem: message, signIn: signIn) }
             }
         }
     }
@@ -249,14 +300,21 @@ final class Drives: ObservableObject {
     }
 
     func eject(_ drive: Drive, force: Bool = false, then: (() -> Void)? = nil) {
+        if drive.isGoogle, then == nil, drive.mountAtLaunch { update(drive.id) { $0.mountAtLaunch = false } }
         guard let point = sessions[drive.id]?.point else {
             cancel(drive)
             then?()
             return
         }
+        if force { forced.insert(drive.id) }
+        // Already waiting on uploads: that wait carries on to the unmount.
+        if statuses[drive.id]?.phase == .ejecting, statuses[drive.id]?.uploading ?? 0 > 0 { return }
         set(drive.id) { $0.phase = .ejecting }
         Task {
-            if let code = await Self.unmount(point, force: force), !Self.isGone(point) {
+            if !force, sessions[drive.id]?.rclone != nil { await settleUploads(drive.id, until: nil) }
+            guard sessions[drive.id]?.point == point else { return }
+            if let code = await Self.unmount(point, force: force || forced.contains(drive.id)), !Self.isGone(point) {
+                forced.remove(drive.id)
                 set(drive.id) {
                     $0.phase = .mounted
                     $0.inUse = code == EBUSY
@@ -278,6 +336,10 @@ final class Drives: ObservableObject {
             return then()
         }
         Task {
+            // Whatever is still uploading after this goes up the next time the drive mounts.
+            for (id, _) in points where sessions[id]?.rclone != nil {
+                await settleUploads(id, until: Date().addingTimeInterval(30))
+            }
             for (_, point) in points {
                 if await Self.unmount(point, force: false) != nil { _ = await Self.unmount(point, force: true) }
             }
@@ -286,7 +348,20 @@ final class Drives: ObservableObject {
         }
     }
 
+    private func settleUploads(_ id: UUID, until deadline: Date?) async {
+        while let fs = sessions[id]?.fs, sessions[id]?.point != nil, !forced.contains(id), deadline.map({ Date() < $0 }) ?? true {
+            // The Mac's own buffered writes first, then the handles they went through.
+            await withCheckedContinuation { continuation in DispatchQueue.global().async { sync(); continuation.resume() } }
+            let open = await fs.finishWrites()
+            let pending = (await RcloneDrive.pendingUploads() ?? 0) + open
+            set(id) { $0.uploading = pending }
+            guard pending > 0 else { return }
+            try? await Task.sleep(for: .seconds(2))
+        }
+    }
+
     private func close(_ id: UUID) {
+        forced.remove(id)
         guard let session = sessions.removeValue(forKey: id) else { return }
         session.server?.stop()
         session.fs.close()
@@ -306,10 +381,17 @@ final class Drives: ObservableObject {
                 $0.problem = nil
             case .lost:
                 $0.offline = true
-                $0.problem = "Lost the connection. It comes back when you use the drive."
+                $0.problem = sessions[id]?.rclone != nil ? "rclone stopped. It starts again when you use the drive."
+                    : "Lost the connection. It comes back when you use the drive."
             case .failed(let message):
                 $0.offline = true
-                $0.problem = Self.explain(message, host: config.drives.first { $0.id == id }?.host ?? "")
+                if sessions[id]?.rclone != nil {
+                    let explained = RcloneDrive.explain(message)
+                    $0.problem = explained.text
+                    $0.signIn = explained.signIn
+                } else {
+                    $0.problem = Self.explain(message, host: config.drives.first { $0.id == id }?.host ?? "")
+                }
             }
         }
     }
@@ -324,12 +406,26 @@ final class Drives: ObservableObject {
         }
     }
 
+    private func googleAccountChanged() {
+        for drive in config.drives where drive.isGoogle && sessions[drive.id] == nil && status(of: drive).signIn {
+            set(drive.id) { $0 = Status() }
+            if drive.mountAtLaunch, GoogleAccount.refreshToken() != nil { mount(drive, reveal: false) }
+        }
+    }
+
     // Finder's eject button unmounts without asking Gremlin.
     private func noticeEjects() {
         for (id, session) in sessions {
             guard let point = session.point, Self.isGone(point), statuses[id]?.phase != .ejecting else { continue }
             close(id)
             set(id) { $0 = Status() }
+            if let drive = config.drives.first(where: { $0.id == id }), drive.isGoogle { update(id) { $0.mountAtLaunch = false } }
+        }
+        for (id, session) in sessions where session.rclone != nil && session.point != nil && statuses[id]?.phase == .mounted {
+            Task {
+                let pending = await RcloneDrive.pendingUploads() ?? 0
+                if statuses[id]?.uploading != pending { set(id) { $0.uploading = pending } }
+            }
         }
         updatePoll()
     }
@@ -337,7 +433,7 @@ final class Drives: ObservableObject {
     private func updatePoll() {
         let needed = sessions.values.contains { $0.point != nil }
         if needed, poll == nil {
-            let timer = Timer(timeInterval: 10, repeats: true) { [weak self] _ in
+            let timer = Timer(timeInterval: 5, repeats: true) { [weak self] _ in
                 MainActor.assumeIsolated { self?.noticeEjects() }
             }
             RunLoop.main.add(timer, forMode: .common)

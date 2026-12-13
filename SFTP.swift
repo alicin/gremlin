@@ -244,6 +244,12 @@ final class SFTPClient: @unchecked Sendable {
         if process.isRunning { process.terminate() }
     }
 
+    func waitForExit(timeout: TimeInterval) -> Bool {
+        let end = Date().addingTimeInterval(timeout)
+        while process.isRunning, Date() < end { usleep(50_000) }
+        return !process.isRunning
+    }
+
     // MARK: Requests
 
     func realpath(_ path: String) async throws -> String {

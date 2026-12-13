@@ -1,6 +1,7 @@
 import CryptoKit
 import Foundation
 import Network
+import Security
 
 // The user's own Google Cloud client, the one Clipboard uses too. Google treats an installed app's secret as not really
 // secret, since any copy could read it, so the keychain is plenty.
@@ -18,19 +19,23 @@ struct DriveError: LocalizedError {
     static let needsSignIn = DriveError(message: "Google signed Gremlin out. Sign in again to keep syncing.", signedOut: true)
 }
 
-private struct GoogleTokens: Decodable {
+struct GoogleTokens: Decodable {
     let accessToken: String?
     let refreshToken: String?
     let expiresIn: Double?
+    let scope: String?
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case refreshToken = "refresh_token"
         case expiresIn = "expires_in"
+        case scope
     }
+
+    var reachesWholeDrive: Bool { scope?.split(separator: " ").contains { $0 == GoogleSignIn.scope } == true }
 }
 
-private enum GoogleTokenEndpoint {
+enum GoogleTokenEndpoint {
     static let url = URL(string: "https://oauth2.googleapis.com/token")!
 
     static func request(_ fields: [String: String]) async throws -> GoogleTokens {
@@ -57,8 +62,8 @@ private enum GoogleTokenEndpoint {
 }
 
 enum GoogleSignIn {
-    // Only files Gremlin made itself, so meetings sit in a normal folder the user can open, and nothing else is reachable.
-    static let scope = "https://www.googleapis.com/auth/drive.file"
+    // The whole Drive, for the Google Drive mount. Meeting sync keeps itself to its own folder.
+    static let scope = "https://www.googleapis.com/auth/drive"
 
     // Clipboard's port: a Web application client only accepts a redirect it lists exactly.
     static let redirectPort: UInt16 = 53847
@@ -199,6 +204,8 @@ private final class LoopbackReceiver: @unchecked Sendable {
 
 struct DriveFile: Decodable, Equatable {
     static let folderType = "application/vnd.google-apps.folder"
+    // appProperties are private to the Google Cloud client that set them, so nothing else can mark a folder as Gremlin's.
+    static let meetingsMark = ["gremlin": "meetings"]
 
     let id: String
     let name: String
@@ -207,13 +214,18 @@ struct DriveFile: Decodable, Equatable {
     let md5Checksum: String?
     let modifiedTime: Date?
     let createdTime: Date?
+    var appProperties: [String: String]? = nil
 
     var isFolder: Bool { mimeType == Self.folderType }
+    var isMarkedMeetings: Bool { appProperties?["gremlin"] == Self.meetingsMark["gremlin"] }
 }
 
+// With the whole Drive in scope, every query is limited to files this account owns and to the folders it names.
 protocol MeetingDrive: Sendable {
-    func list() async throws -> [DriveFile]
-    func makeFolder(_ name: String, in parent: String?) async throws -> DriveFile
+    func folders(named name: String) async throws -> [DriveFile]
+    func children(of parents: [String]) async throws -> [DriveFile]
+    func makeFolder(_ name: String, in parent: String?, marked: Bool) async throws -> DriveFile
+    func mark(_ id: String) async throws
     func upload(_ file: URL, name: String, to parent: String, replacing id: String?, modified: Date) async throws -> DriveFile
     func download(_ id: String, to destination: URL) async throws
 }
@@ -226,7 +238,7 @@ actor GoogleDrive: MeetingDrive {
 
     private static let files = "https://www.googleapis.com/drive/v3/files"
     private static let uploads = "https://www.googleapis.com/upload/drive/v3/files"
-    private static let fields = "id,name,mimeType,parents,md5Checksum,modifiedTime,createdTime"
+    private static let fields = "id,name,mimeType,parents,md5Checksum,modifiedTime,createdTime,appProperties"
 
     init(client: GoogleClient, refreshToken: String) {
         self.client = client
@@ -259,8 +271,23 @@ actor GoogleDrive: MeetingDrive {
         return formatter.string(from: date)
     }
 
-    /// Everything Gremlin can see, which with its scope is only what it made.
-    func list() async throws -> [DriveFile] {
+    func folders(named name: String) async throws -> [DriveFile] {
+        try await query("name = '\(Self.quoted(name))' and mimeType = '\(DriveFile.folderType)' and 'me' in owners and trashed = false")
+    }
+
+    func children(of parents: [String]) async throws -> [DriveFile] {
+        var found: [DriveFile] = []
+        var start = parents.startIndex
+        while start < parents.endIndex {
+            let batch = parents[start..<min(start + 40, parents.endIndex)]
+            let within = batch.map { "'\(Self.quoted($0))' in parents" }.joined(separator: " or ")
+            found += try await query("(\(within)) and 'me' in owners and trashed = false")
+            start = batch.endIndex
+        }
+        return found
+    }
+
+    private func query(_ q: String) async throws -> [DriveFile] {
         struct Page: Decodable {
             let files: [DriveFile]
             let nextPageToken: String?
@@ -270,7 +297,7 @@ actor GoogleDrive: MeetingDrive {
         repeat {
             var components = URLComponents(string: Self.files)!
             components.queryItems = [
-                URLQueryItem(name: "q", value: "trashed = false"),
+                URLQueryItem(name: "q", value: q),
                 URLQueryItem(name: "pageSize", value: "1000"),
                 URLQueryItem(name: "fields", value: "nextPageToken,files(\(Self.fields))"),
             ] + (pageToken.map { [URLQueryItem(name: "pageToken", value: $0)] } ?? [])
@@ -282,15 +309,28 @@ actor GoogleDrive: MeetingDrive {
         return found
     }
 
-    func makeFolder(_ name: String, in parent: String?) async throws -> DriveFile {
+    private static func quoted(_ text: String) -> String {
+        text.replacingOccurrences(of: "\\", with: "\\\\").replacingOccurrences(of: "'", with: "\\'")
+    }
+
+    func makeFolder(_ name: String, in parent: String?, marked: Bool) async throws -> DriveFile {
         var request = URLRequest(url: URL(string: "\(Self.files)?fields=\(Self.fields)")!)
         request.httpMethod = "POST"
         request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
         var metadata: [String: Any] = ["name": name, "mimeType": DriveFile.folderType]
         if let parent { metadata["parents"] = [parent] }
+        if marked { metadata["appProperties"] = DriveFile.meetingsMark }
         request.httpBody = try JSONSerialization.data(withJSONObject: metadata)
         let (data, _) = try await send(request)
         return try Self.decoder.decode(DriveFile.self, from: data)
+    }
+
+    func mark(_ id: String) async throws {
+        var request = URLRequest(url: URL(string: "\(Self.files)/\(id)?fields=id")!)
+        request.httpMethod = "PATCH"
+        request.setValue("application/json; charset=UTF-8", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: ["appProperties": DriveFile.meetingsMark])
+        _ = try await send(request)
     }
 
     // A resumable session streams the file from disk, where a plain upload tops out at 5 MB.
@@ -404,5 +444,54 @@ actor GoogleDrive: MeetingDrive {
         case "rateLimitExceeded", "userRateLimitExceeded": return "Google Drive asked Gremlin to slow down. It'll try again soon."
         default: return failure?.error?.message ?? "Google Drive answered with error \(status)."
         }
+    }
+}
+
+// One Google sign-in, kept in the keychain, shared by meeting sync and the Google Drive mount.
+enum GoogleAccount {
+    static let changed = Notification.Name("com.bunniesinc.gremlin.google-account")
+
+    static func client() -> GoogleClient? {
+        guard let id = GoogleKeychain.read(GoogleKeychain.clientID), let secret = GoogleKeychain.read(GoogleKeychain.clientSecret),
+              !id.isEmpty, !secret.isEmpty else { return nil }
+        return GoogleClient(id: id, secret: secret)
+    }
+
+    static func refreshToken() -> String? {
+        GoogleKeychain.read(GoogleKeychain.refreshToken).flatMap { $0.isEmpty ? nil : $0 }
+    }
+}
+
+enum GoogleKeychain {
+    static let service = "com.bunniesinc.gremlin.google"
+    static let clientID = "client-id"
+    static let clientSecret = "client-secret"
+    static let refreshToken = "refresh-token"
+    static let clipboard = "com.bunniesinc.clipboard.sync"
+    static let clipboardID = "google-client-id"
+    static let clipboardSecret = "google-client-secret"
+
+    static func read(_ account: String, in service: String = service) -> String? {
+        let query = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
+                     kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne] as CFDictionary
+        var item: CFTypeRef?
+        guard SecItemCopyMatching(query, &item) == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    // Asking only for attributes doesn't need the item's contents, so it never raises a keychain prompt.
+    static func exists(_ account: String, in service: String) -> Bool {
+        let query = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
+                     kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitOne] as CFDictionary
+        var item: CFTypeRef?
+        return SecItemCopyMatching(query, &item) == errSecSuccess
+    }
+
+    static func write(_ value: String?, for account: String) {
+        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account] as CFDictionary)
+        guard let value else { return }
+        let item = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
+                    kSecAttrLabel: "Gremlin Google Drive: \(account)", kSecValueData: Data(value.utf8)] as CFDictionary
+        SecItemAdd(item, nil)
     }
 }

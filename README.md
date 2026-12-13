@@ -109,12 +109,12 @@ The first transcript downloads whisper's model (large-v3-turbo, about 875 MB) an
 
 ### Sync between Macs
 
-**Sync meetings** in Settings copies every meeting to a **Gremlin Meetings** folder in your Google Drive, and every Mac running Gremlin with the same Google account gets the ones it's missing. Sign in with **Use Clipboard's Google App** when Clipboard already syncs through Google Drive, or with the client ID and secret of your own Google Cloud client, the same one on every Mac. A Web application client needs `http://127.0.0.1:53847` as a redirect URI, like Clipboard's. The Meetings page shows how sync is doing, with a button to sync now.
+**Sync meetings** in Settings copies every meeting to a **Gremlin Meetings** folder in your Google Drive, and every Mac running Gremlin with the same Google account gets the ones it's missing. The same sign-in mounts [Google Drive](#google-drive) on the Drives page. Sign in with **Use Clipboard's Google App** when Clipboard already syncs through Google Drive, or with the client ID and secret of your own Google Cloud client, the same one on every Mac. A Web application client needs `http://127.0.0.1:53847` as a redirect URI, like Clipboard's. The Meetings page shows how sync is doing, with a button to sync now.
 
 - **Only adds and updates.** A meeting removed on one Mac, or in Drive, stays everywhere else and isn't copied back. When a newer transcript arrives, say with a summary another Mac added, the copy it replaces goes to the Trash.
 - **What syncs.** `transcript.md`, `event.json` and the compressed `recording.mp4` or `recording.m4a`, once a meeting is transcribed. The original `recording.mov` never leaves the Mac.
 - **When.** At launch, every 15 minutes, after each transcript or smaller copy is done, and with **Sync Now**. It pauses while recording so uploads don't compete with the call.
-- **What Gremlin can reach.** Only files it made, through Google's `drive.file` scope. You can move the Gremlin Meetings folder anywhere in your Drive.
+- **What sync touches.** Gremlin signs in with Google's `drive` scope, for the Drive mount, but meeting sync only lists, writes and replaces files inside its own Gremlin Meetings folder: one you own, marked as Gremlin's with a property only its Google Cloud client can see. You can move the folder anywhere in your Drive.
 
 ## Tools
 
@@ -294,7 +294,7 @@ Only `http` and `https` links are accepted this way, because any page can open a
 
 ## Drives
 
-Mount a folder on any server you can `ssh` into, and it shows up in Finder like a disk. Gremlin connects the way `ssh` does in Terminal, with your `~/.ssh/config`, keys, agent and ProxyJump, so a host that works there works here. There's nothing to install on either end: no macFUSE, no kernel extension, and the server only needs SFTP, which comes with OpenSSH.
+Mount a folder on any server you can `ssh` into, or your Google Drive, and it shows up in Finder like a disk. Gremlin connects the way `ssh` does in Terminal, with your `~/.ssh/config`, keys, agent and ProxyJump, so a host that works there works here. There's nothing to install on either end: no macFUSE, no kernel extension, and the server only needs SFTP, which comes with OpenSSH.
 
 Add a drive with **+** on the Drives page, or one of the hosts Gremlin found in your SSH config. It needs a name, the host, and a folder, which is your home folder if you leave it empty.
 
@@ -306,13 +306,26 @@ Add a drive with **+** on the Drives page, or one of the hosts Gremlin found in 
 - When the server wants a password or passphrase, or ssh meets a host it hasn't seen, Gremlin asks in a dialog. It can keep the password in your Keychain.
 - Quitting Gremlin ejects every drive first. Ejecting from Finder works too.
 
+### Google Drive
+
+**+ Google Drive** on the Drives page adds your My Drive, mounted at `~/Drives/Google Drive`. It signs in with the Google account from **Sync meetings** in Settings, so there's one sign-in for both. Gremlin checks it before mounting: with no network, or when Google turns the sign-in down, the card says so and offers **Sign In**, and nothing is mounted for Finder to wait on.
+
+- **Docs, Sheets and Slides** show up as `.webloc` links that open them in your browser. Exported copies have no size until they're downloaded, so they'd look empty here.
+- **Saving** writes to a cache on this Mac first, and the file goes up a few seconds after it's closed. The card shows **Uploading** while anything is on its way. **Eject** waits for it, and **Eject anyway** leaves it for the next mount. Quitting waits up to 30 seconds. Whatever is left goes up the next time the drive mounts, even after a crash.
+- **Offline**, files and folders you've opened recently still open. Others fail in a couple of seconds, and the drive comes back with the network.
+- **Deleting** moves the file to Google Drive's trash.
+- **After a restart** it mounts again if it was mounted. Ejecting it turns that off.
+- **Changes made elsewhere** show up within about 30 seconds.
+
+It runs through [rclone](https://rclone.org), which `install.sh` puts in the app: `rclone serve sftp` on its standard input and output, in place of `ssh`, so Google Drive goes through the same NFS server as an SSH drive. Its cache is in `~/Library/Caches/Gremlin/rclone`, up to 20 GB, and files you haven't opened for 30 days leave it. Gremlin hands rclone the client ID, secret and sign-in in its environment, never in a file or on its command line, and your own `rclone.conf` isn't read. If you sign in to Google again while files are still waiting to upload, the card says how many never made it, and copies are in that cache.
+
 ### Mac files stay on the Mac
 
 On a server like this, macOS keeps Finder tags, download info and other extended attributes in a `._` file next to each file, and Finder leaves a `.DS_Store` in every folder you open. With **Keep Mac files here** on, Gremlin keeps them in `~/Library/Application Support/Gremlin/Drives` instead. The server stays clean and this Mac still sees them. `._` files already on the server are hidden.
 
 ### How it works
 
-Each drive runs `ssh -s <host> sftp` and speaks SFTP over it. Gremlin hands those files to macOS's own NFS client from a small NFS 3 server on 127.0.0.1, and mounts it without admin rights. A user can mount NFS on a folder they own, which is why drives live in `~/Drives` and not `/Volumes`.
+Each drive runs `ssh -s <host> sftp`, or rclone for Google Drive, and speaks SFTP over it. Gremlin hands those files to macOS's own NFS client from a small NFS 3 server on 127.0.0.1, and mounts it without admin rights. A user can mount NFS on a folder they own, which is why drives live in `~/Drives` and not `/Volumes`.
 
 - Nothing else can use the server: it listens on 127.0.0.1 only, refuses requests from other accounts on this Mac, signs its file handles with a random secret, and hands out the root handle only while Gremlin's own mount runs.
 - The mount is soft, with a dead timeout of 45 seconds. If Gremlin crashes with a drive mounted, apps get an error instead of hanging and macOS unmounts it. Gremlin clears any mount left over when it next starts.
@@ -321,7 +334,7 @@ Each drive runs `ssh -s <host> sftp` and speaks SFTP over it. Gremlin hands thos
 
 ### What it can't do
 
-- **Times** are kept to the second, as SFTP keeps them.
+- **Times** are kept to the second, as SFTP keeps them. On Google Drive, Gremlin leaves a file's time alone unless it's really changed, since Drive keeps milliseconds.
 - **The Trash** doesn't exist on a server, so deleting in Finder asks to delete right away, as on any network volume.
 - **Changes made on the server** show up within about 15 seconds.
 - **Permissions** come from the server's mode bits. Groups beyond your primary one aren't visible, so Finder can offer to edit a file the server then won't let you save.
@@ -471,7 +484,7 @@ git clone https://github.com/alicin/gremlin.git
 ./gremlin/install.sh
 ```
 
-This builds `/Applications/Gremlin.app`, signs it, starts it, and adds it as a login item. Run `install.sh` again after pulling changes. It needs an admin account to write to `/Applications`, but no password.
+This builds `/Applications/Gremlin.app`, signs it, starts it, and adds it as a login item. It also downloads the rclone release named in `install.sh`, about 33 MB, checks it against the SHA-256 recorded there, keeps it in `~/Library/Caches/Gremlin`, and puts it in the app for Google Drive. Run `install.sh` again after pulling changes. It needs an admin account to write to `/Applications`, but no password.
 
 For meeting transcripts and the compressed video, also install whisper.cpp and ffmpeg:
 

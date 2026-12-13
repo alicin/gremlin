@@ -66,8 +66,7 @@ struct DrivesScreen: View {
 
     // A drive left without a host was never really added.
     private func dropBlank() {
-        guard let drive = drives.config.drives.first(where: { $0.id == editing.value }),
-              drive.host.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        guard let drive = drives.config.drives.first(where: { $0.id == editing.value }), !drive.isReady else { return }
         drives.remove(drive)
     }
 }
@@ -84,7 +83,7 @@ private enum DriveState: Equatable {
         case .mounted: self = status.offline ? .offline : status.inUse ? .inUse : status.problem != nil ? .stuck : .mounted
         case .off:
             if status.problem != nil { self = .failed }
-            else { self = drive.host.trimmingCharacters(in: .whitespaces).isEmpty ? .noHost : .off }
+            else { self = drive.isReady ? .off : .noHost }
         }
     }
 
@@ -147,7 +146,7 @@ private struct DriveCard: View {
         let live = state == .mounted
         VStack(alignment: .leading, spacing: 0) {
             HStack(alignment: .top) {
-                DriveIcon(state: state)
+                DriveIcon(state: state, google: drive.isGoogle)
                 Spacer(minLength: 8)
                 StateChip(state: state)
             }
@@ -160,7 +159,7 @@ private struct DriveCard: View {
                     Image(systemName: "lock.fill").font(.system(size: 11, weight: .semibold)).foregroundStyle(.secondary).help("Read only")
                 }
             }
-            if !drive.host.isEmpty {
+            if drive.isReady {
                 Text(drive.place)
                     .font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(.secondary)
@@ -168,7 +167,7 @@ private struct DriveCard: View {
                     .truncationMode(.middle)
                     .padding(.top, 3)
             }
-            if let line = detail(state) {
+            if let line = detail(state, status) {
                 Label(line.text, systemImage: line.symbol)
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(.secondary)
@@ -178,7 +177,7 @@ private struct DriveCard: View {
             Rectangle().fill(Palette.stroke).frame(height: 1).padding(.vertical, 14)
             VStack(spacing: 10) {
                 row("Folder") {
-                    Text(drive.folder.isEmpty ? "Home folder" : drive.folder)
+                    Text(drive.folder.isEmpty ? (drive.isGoogle ? "All of My Drive" : "Home folder") : drive.folder)
                         .font(.system(size: 12, design: .monospaced)).foregroundStyle(.secondary).lineLimit(1).truncationMode(.head)
                 }
                 row("Mount when Gremlin starts") {
@@ -224,13 +223,17 @@ private struct DriveCard: View {
         .frame(minHeight: 20)
     }
 
-    private func detail(_ state: DriveState) -> (text: String, symbol: String)? {
+    private func detail(_ state: DriveState, _ status: Drives.Status) -> (text: String, symbol: String)? {
+        let uploads = status.uploading == 1 ? "1 file" : "\(status.uploading) files"
         switch state {
+        case .mounted where status.uploading > 0:
+            return ("Uploading \(uploads) to Google", "arrow.up.circle.fill")
         case .mounted, .offline, .inUse, .stuck:
-            ("~/Drives/\(drives.mountPoint(of: drive)?.lastPathComponent ?? Drives.safeName(drive.title))", "folder.fill")
-        case .connecting: ("Connecting to \(drive.host)…", "network")
-        case .ejecting: ("Ejecting…", "eject.fill")
-        default: nil
+            return ("~/Drives/\(drives.mountPoint(of: drive)?.lastPathComponent ?? Drives.safeName(drive.title))", "folder.fill")
+        case .connecting: return ("Connecting to \(drive.isGoogle ? "Google Drive" : drive.host)…", "network")
+        case .ejecting where status.uploading > 0: return ("Uploading \(uploads), then ejecting…", "arrow.up.circle.fill")
+        case .ejecting: return ("Ejecting…", "eject.fill")
+        default: return nil
         }
     }
 
@@ -238,6 +241,9 @@ private struct DriveCard: View {
         switch state {
         case .inUse: "An app has a file open on it."
         case .failed, .offline, .stuck: status.problem
+        case .mounted where status.leftBehind > 0:
+            "\(status.leftBehind == 1 ? "1 file" : "\(status.leftBehind) files") saved before you last signed in never reached Google. "
+                + "Copies are in ~/Library/Caches/Gremlin/rclone/vfs."
         default: nil
         }
     }
@@ -245,9 +251,11 @@ private struct DriveCard: View {
 
 private struct DriveIcon: View {
     let state: DriveState
+    let google: Bool
 
     var body: some View {
-        IconTile(symbol: state.warning && state.isMounted ? "externaldrive.fill.badge.exclamationmark" : "externaldrive.fill",
+        IconTile(symbol: google ? (state.warning ? "exclamationmark.icloud.fill" : "icloud.fill")
+                     : state.warning && state.isMounted ? "externaldrive.fill.badge.exclamationmark" : "externaldrive.fill",
                  tint: state.warning ? Palette.amber : state.busy || state.isMounted ? Leaf.fill : nil, size: 40)
     }
 }
@@ -279,14 +287,21 @@ private struct DriveActions: View {
     let state: DriveState
     let edit: () -> Void
     @EnvironmentObject private var drives: Drives
+    @EnvironmentObject private var model: MenuModel
 
     var body: some View {
+        let status = drives.status(of: drive)
         HStack(spacing: 8) {
             switch state {
             case .noHost:
                 Button("Add a host", action: edit).buttonStyle(CapsuleButton(tint: Leaf.fill))
             case .off:
                 Button("Mount") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
+            case .failed where status.signIn:
+                Button("Sign In") { model.perform(GoogleAccount.client() == nil ? .showPage(.settings) : .signInToDriveAgain) }
+                    .buttonStyle(CapsuleButton(tint: Leaf.fill))
+                    .help("Opens Google in your browser, for the same sign-in meeting sync uses")
+                Button("Try again") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(neutral: true))
             case .failed:
                 Button("Try again") { drives.mount(drive, reveal: true) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
             case .connecting:
@@ -304,6 +319,9 @@ private struct DriveActions: View {
             case .stuck:
                 Button("Eject") { drives.eject(drive) }.buttonStyle(CapsuleButton(tint: Leaf.fill))
                 Button("Open") { drives.reveal(drive) }.buttonStyle(CapsuleButton(neutral: true))
+            case .ejecting where status.uploading > 0:
+                Button("Eject anyway") { drives.eject(drive, force: true) }.buttonStyle(CapsuleButton(tint: Palette.coral))
+                    .help("What hasn't uploaded yet goes up the next time it mounts")
             case .ejecting:
                 EmptyView()
             }
@@ -337,7 +355,7 @@ private struct AddTile: View {
                         .background(RoundedRectangle(cornerRadius: 12, style: .continuous).fill(Leaf.fill.opacity(0.16)))
                     VStack(alignment: .leading, spacing: 3) {
                         Text("Add a drive").font(.system(size: 20, weight: .bold))
-                        Text("Any folder on a server you can ssh into")
+                        Text("A folder on a server you can ssh into")
                             .font(.system(size: 12.5)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -347,6 +365,7 @@ private struct AddTile: View {
             }
             .buttonStyle(.plain)
             .hoverLift()
+            if drives.canAddGoogle { GoogleChip() }
             if !drives.suggestions.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("From your SSH config").font(.system(size: 12, weight: .semibold)).foregroundStyle(.secondary)
@@ -359,6 +378,18 @@ private struct AddTile: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(shape.fill(Leaf.fill.opacity(0.05)))
         .overlay(shape.strokeBorder(Leaf.fill.opacity(0.5), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
+    }
+}
+
+private struct GoogleChip: View {
+    @EnvironmentObject private var drives: Drives
+
+    var body: some View {
+        Button { withAnimation(Motion.bouncy) { _ = drives.addGoogle() } } label: {
+            Label("Google Drive", systemImage: "plus").lineLimit(1)
+        }
+        .buttonStyle(SoftCapsule(fill: Leaf.fill, ink: Leaf.ink))
+        .help("Mount your Google Drive, with the Google sign-in from Settings")
     }
 }
 
@@ -405,12 +436,13 @@ private struct EmptyDrives: View {
             IconTile(symbol: "externaldrive.fill.badge.wifi", tint: Palette.lime, size: 64)
             VStack(alignment: .leading, spacing: 8) {
                 Text("Mount a server's folder in Finder").font(.system(size: 22, weight: .bold))
-                Text("A drive is a folder on a server you can ssh into, mounted so it shows up in Finder like a disk. It lives in ~/Drives, so Terminal and every app can use it too.")
+                Text("A drive is a folder on a server you can ssh into, or your Google Drive, mounted so it shows up in Finder like a disk. It lives in ~/Drives, so Terminal and every app can use it too.")
                     .font(.system(size: 13)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: 520, alignment: .leading)
                 HStack(alignment: .top, spacing: 10) {
                     Button(action: add) { Label("Add drive", systemImage: "plus") }.buttonStyle(CapsuleButton(tint: Leaf.fill))
+                    if drives.canAddGoogle { GoogleChip() }
                     if !drives.suggestions.isEmpty { SuggestionChips() }
                 }
                 .padding(.top, 8)
@@ -480,6 +512,15 @@ private struct DriveEditor: View {
             let state = DriveState(drive, drives.status(of: drive))
             EditorPanel(module: .drives, caption: isNew ? "Add a drive" : "Edit drive",
                         title: drive.title.isEmpty ? "New drive" : drive.title, done: close) {
+                if drive.isGoogle {
+                    Well("Google Drive", padding: 14) {
+                        field("Name", prompt: "Google Drive", text: text(\.name), focus: .name)
+                        field("Folder", prompt: "All of My Drive", text: text(\.folder), focus: .folder, mono: true)
+                        Text("Signs in with the Google account from Settings, the one meeting sync uses. Docs, Sheets and Slides show up as links that open in your browser.")
+                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                } else {
                 Well("Server", padding: 14) {
                     field("Name", prompt: drive.host.isEmpty ? "Shown in Finder" : drive.host, text: text(\.name), focus: .name)
                     VStack(alignment: .leading, spacing: 6) {
@@ -497,11 +538,15 @@ private struct DriveEditor: View {
                         .font(.system(size: 11.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
+                }
                 Well("Options", padding: 14) {
-                    option("Mount when Gremlin starts", "And again when the network comes back", on: drive.mountAtLaunch) {
+                    option("Mount when Gremlin starts",
+                           drive.isGoogle ? "On while it's mounted, so it comes back after a restart" : "And again when the network comes back",
+                           on: drive.mountAtLaunch) {
                         drives.update(id) { $0.mountAtLaunch.toggle() }
                     }
-                    option("Read only", "Files on the server can't be changed from here", on: drive.readOnly) {
+                    option("Read only", drive.isGoogle ? "Files in Drive can't be changed from here" : "Files on the server can't be changed from here",
+                           on: drive.readOnly) {
                         drives.update(id) { $0.readOnly.toggle() }
                     }
                     if saved.value {
@@ -532,7 +577,7 @@ private struct DriveEditor: View {
                 actions(drive, state)
             }
             .onAppear {
-                saved.value = Askpass.hasSaved(host: drive.host)
+                saved.value = !drive.isGoogle && Askpass.hasSaved(host: drive.host)
                 if isNew {
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { focus = .host }
                 }
@@ -593,7 +638,7 @@ private struct DriveEditor: View {
         HStack(spacing: 8) {
             switch state {
             case .noHost, .off, .failed:
-                let ready = !drive.host.trimmingCharacters(in: .whitespaces).isEmpty
+                let ready = drive.isReady
                 Button { drives.mount(drive, reveal: true) } label: { Text(state == .failed ? "Try again" : "Mount").frame(maxWidth: .infinity) }
                     .buttonStyle(CapsuleButton(tint: Leaf.fill))
                     .disabled(!ready)

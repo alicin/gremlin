@@ -12,6 +12,11 @@ identity="Gremlin Code Signing"
 keychain="$HOME/Library/Keychains/login.keychain-db"
 domain="gui/$(id -u)"
 
+# Google Drive runs through this rclone. Bump the version and both checksums together, from the release's SHA256SUMS.
+rclone_version=1.76.1
+rclone_sha256_arm64=f8a11796fca19cf93e8f2ea9975c63ce976b48975af3f3ccf734441479eac292
+rclone_sha256_amd64=e87e6578a46f1f4fc6c47f06cc998b738c6ef4499ead8409f1a85fef63386213
+
 if [[ ! -w /Applications ]]; then
     echo "gremlin: can't write to /Applications, install from an admin account" >&2
     exit 1
@@ -39,11 +44,32 @@ if ! security find-identity -p codesigning "$keychain" | grep -q "\"$identity\""
     security import "$build/identity.p12" -k "$keychain" -P gremlin -T /usr/bin/codesign >/dev/null
 fi
 
+case "$(uname -m)" in
+    arm64) rclone_arch=arm64 rclone_sha256=$rclone_sha256_arm64 ;;
+    x86_64) rclone_arch=amd64 rclone_sha256=$rclone_sha256_amd64 ;;
+    *) echo "gremlin: no rclone for $(uname -m)" >&2; exit 1 ;;
+esac
+rclone_zip="rclone-v$rclone_version-osx-$rclone_arch.zip"
+rclone_cache="$HOME/Library/Caches/Gremlin/$rclone_zip"
+if [[ ! -f "$rclone_cache" ]] || ! echo "$rclone_sha256  $rclone_cache" | shasum -a 256 -c -s; then
+    echo "Downloading rclone $rclone_version..."
+    mkdir -p "$(dirname "$rclone_cache")"
+    curl -fsSL --proto =https -o "$build/$rclone_zip" "https://downloads.rclone.org/v$rclone_version/$rclone_zip"
+    if ! echo "$rclone_sha256  $build/$rclone_zip" | shasum -a 256 -c -s; then
+        echo "gremlin: $rclone_zip doesn't match its checksum, not installing it" >&2
+        exit 1
+    fi
+    mv "$build/$rclone_zip" "$rclone_cache"
+fi
+
 echo "Building Gremlin..."
-mkdir -p "$build/Gremlin.app/Contents/MacOS" "$build/Gremlin.app/Contents/Resources"
+mkdir -p "$build/Gremlin.app/Contents/MacOS" "$build/Gremlin.app/Contents/Resources" "$build/Gremlin.app/Contents/Helpers"
 cp "$src/Info.plist" "$build/Gremlin.app/Contents/Info.plist"
 cp "$src/AppIcon.icns" "$build/Gremlin.app/Contents/Resources/AppIcon.icns"
+unzip -q -j "$rclone_cache" "*/rclone" -d "$build/rclone"
+install -m 755 "$build/rclone/rclone" "$build/Gremlin.app/Contents/Helpers/rclone"
 xcrun swiftc -O "$src"/*.swift -o "$build/Gremlin.app/Contents/MacOS/gremlin"
+codesign --force --keychain "$keychain" --sign "$identity" "$build/Gremlin.app/Contents/Helpers/rclone"
 codesign --force --keychain "$keychain" --sign "$identity" "$build/Gremlin.app"
 
 pluck_agent="$HOME/Library/LaunchAgents/com.bunniesinc.pluck.plist"

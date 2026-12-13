@@ -1,6 +1,5 @@
 import AppKit
 import CryptoKit
-import Security
 
 // Copies meetings between ~/Movies/Meetings and a Gremlin Meetings folder in Google Drive, so every Mac signed in to
 // the same account has all of them. It only adds and updates: a meeting or file removed on one side stays on the
@@ -56,10 +55,11 @@ actor MeetingSyncEngine {
 
     func run(busy: Set<String>, progress: @escaping @Sendable (String) -> Void) async throws -> Report {
         report = Report()
-        let remote = try await drive.list()
-        let byAge = remote.sorted { ($0.createdTime ?? .distantPast) < ($1.createdTime ?? .distantPast) }
         // Two Macs starting at once can each make the folders, so same-named ones count as one, the oldest getting new files.
-        let roots = byAge.filter { $0.isFolder && $0.name == Self.rootName }
+        let roots = try await meetingRoots()
+        let meetingFolders = roots.isEmpty ? [] : try await drive.children(of: roots.map(\.id)).filter(\.isFolder)
+        let remote = meetingFolders + (meetingFolders.isEmpty ? [] : try await drive.children(of: meetingFolders.map(\.id)))
+        let byAge = remote.sorted { ($0.createdTime ?? .distantPast) < ($1.createdTime ?? .distantPast) }
         rootID = roots.first?.id
         let rootIDs = Set(roots.map(\.id))
         var folders: [String: DriveFile] = [:]
@@ -96,7 +96,7 @@ actor MeetingSyncEngine {
             } else if here {
                 guard !linked, Self.files.contains(where: { Self.attributes(dir.appendingPathComponent($0)) != nil }) else { continue }
                 progress("Uploading \(title)")
-                let made = try await drive.makeFolder(name, in: try await root())
+                let made = try await drive.makeFolder(name, in: try await root(), marked: false)
                 link(name)
                 try await reconcile(name, dir: dir, in: made.id, remote: [:], title: title, progress: progress)
             }
@@ -168,9 +168,20 @@ actor MeetingSyncEngine {
         return Synced(id: remote.id, md5: remote.md5Checksum ?? "", size: local.size, modified: local.modified)
     }
 
+    // Only Gremlin's own folder: the ones it marked, or, before any is marked, the same-named folders this account owns,
+    // which it marks then. Nothing outside them is listed, written or replaced.
+    private func meetingRoots() async throws -> [DriveFile] {
+        let named = try await drive.folders(named: Self.rootName)
+            .sorted { ($0.createdTime ?? .distantPast) < ($1.createdTime ?? .distantPast) }
+        let marked = named.filter(\.isMarkedMeetings)
+        if !marked.isEmpty { return marked }
+        for folder in named { try await drive.mark(folder.id) }
+        return named
+    }
+
     private func root() async throws -> String {
         if let rootID { return rootID }
-        let made = try await drive.makeFolder(Self.rootName, in: nil)
+        let made = try await drive.makeFolder(Self.rootName, in: nil, marked: true)
         rootID = made.id
         return made.id
     }
@@ -269,12 +280,12 @@ final class MeetingSync {
     }
 
     private func configure() {
-        let client = Self.client()
+        let client = GoogleAccount.client()
         status.clientID = client?.id ?? ""
         status.hasClient = client != nil
-        status.clipboardHasClient = client == nil && Keychain.exists(Keychain.clipboardID, in: Keychain.clipboard)
-            && Keychain.exists(Keychain.clipboardSecret, in: Keychain.clipboard)
-        let refresh = Keychain.read(Keychain.refreshToken)
+        status.clipboardHasClient = client == nil && GoogleKeychain.exists(GoogleKeychain.clipboardID, in: GoogleKeychain.clipboard)
+            && GoogleKeychain.exists(GoogleKeychain.clipboardSecret, in: GoogleKeychain.clipboard)
+        let refresh = GoogleAccount.refreshToken()
         status.connected = client != nil && refresh != nil
         status.account = status.connected ? defaults.string(forKey: Self.accountKey) : nil
         status.lastSynced = defaults.object(forKey: Self.lastKey) as? Date
@@ -284,12 +295,7 @@ final class MeetingSync {
             engine = nil
         }
         onChange?()
-    }
-
-    private static func client() -> GoogleClient? {
-        guard let id = Keychain.read(Keychain.clientID), let secret = Keychain.read(Keychain.clientSecret),
-              !id.isEmpty, !secret.isEmpty else { return nil }
-        return GoogleClient(id: id, secret: secret)
+        NotificationCenter.default.post(name: GoogleAccount.changed, object: nil)
     }
 
     // MARK: Syncing
@@ -346,7 +352,7 @@ final class MeetingSync {
                 if report.downloaded > 0 { onArrival?() }
             } catch let error as DriveError where error.signedOut {
                 Log.write("Meeting sync: Google signed Gremlin out")
-                Keychain.write(nil, for: Keychain.refreshToken)
+                GoogleKeychain.write(nil, for: GoogleKeychain.refreshToken)
                 status.problem = error.message
                 configure()
             } catch let error as DriveError {
@@ -378,15 +384,15 @@ final class MeetingSync {
         let client = GoogleClient(id: clientID.trimmingCharacters(in: .whitespacesAndNewlines),
                                   secret: secret.trimmingCharacters(in: .whitespacesAndNewlines))
         guard !client.id.isEmpty, !client.secret.isEmpty else { return }
-        Keychain.write(client.id, for: Keychain.clientID)
-        Keychain.write(client.secret, for: Keychain.clientSecret)
+        GoogleKeychain.write(client.id, for: GoogleKeychain.clientID)
+        GoogleKeychain.write(client.secret, for: GoogleKeychain.clientSecret)
         begin(client)
     }
 
     // macOS asks once before Gremlin can read another app's keychain item.
     func signInWithClipboardsClient() {
-        guard let id = Keychain.read(Keychain.clipboardID, in: Keychain.clipboard),
-              let secret = Keychain.read(Keychain.clipboardSecret, in: Keychain.clipboard) else {
+        guard let id = GoogleKeychain.read(GoogleKeychain.clipboardID, in: GoogleKeychain.clipboard),
+              let secret = GoogleKeychain.read(GoogleKeychain.clipboardSecret, in: GoogleKeychain.clipboard) else {
             status.problem = "Gremlin couldn't read Clipboard's Google app from the keychain."
             onChange?()
             return
@@ -395,7 +401,7 @@ final class MeetingSync {
     }
 
     func signInAgain() {
-        guard let client = Self.client() else { return }
+        guard let client = GoogleAccount.client() else { return }
         begin(client)
     }
 
@@ -405,7 +411,7 @@ final class MeetingSync {
 
     func signOut() {
         running?.cancel()
-        Keychain.write(nil, for: Keychain.refreshToken)
+        GoogleKeychain.write(nil, for: GoogleKeychain.refreshToken)
         status.problem = nil
         Log.write("Meeting sync: signed out of Google Drive")
         configure()
@@ -413,8 +419,8 @@ final class MeetingSync {
 
     func forgetClient() {
         signOut()
-        Keychain.write(nil, for: Keychain.clientID)
-        Keychain.write(nil, for: Keychain.clientSecret)
+        GoogleKeychain.write(nil, for: GoogleKeychain.clientID)
+        GoogleKeychain.write(nil, for: GoogleKeychain.clientSecret)
         configure()
     }
 
@@ -434,7 +440,7 @@ final class MeetingSync {
                     MeetingSyncEngine.forget(Self.stateURL)
                 }
                 if let account { defaults.set(account, forKey: Self.accountKey) }
-                Keychain.write(refresh, for: Keychain.refreshToken)
+                GoogleKeychain.write(refresh, for: GoogleKeychain.refreshToken)
                 Log.write("Meeting sync: signed in to Google Drive")
                 status.signingIn = false
                 configure()
@@ -458,39 +464,5 @@ extension MeetingSync.Status {
         guard let lastSynced else { return "Not synced yet" }
         if Date().timeIntervalSince(lastSynced) < 60 { return "Synced just now" }
         return "Synced " + RelativeDateTimeFormatter().localizedString(for: lastSynced, relativeTo: Date())
-    }
-}
-
-private enum Keychain {
-    static let service = "com.bunniesinc.gremlin.google"
-    static let clientID = "client-id"
-    static let clientSecret = "client-secret"
-    static let refreshToken = "refresh-token"
-    static let clipboard = "com.bunniesinc.clipboard.sync"
-    static let clipboardID = "google-client-id"
-    static let clipboardSecret = "google-client-secret"
-
-    static func read(_ account: String, in service: String = service) -> String? {
-        let query = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
-                     kSecReturnData: true, kSecMatchLimit: kSecMatchLimitOne] as CFDictionary
-        var item: CFTypeRef?
-        guard SecItemCopyMatching(query, &item) == errSecSuccess, let data = item as? Data else { return nil }
-        return String(data: data, encoding: .utf8)
-    }
-
-    // Asking only for attributes doesn't need the item's contents, so it never raises a keychain prompt.
-    static func exists(_ account: String, in service: String) -> Bool {
-        let query = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
-                     kSecReturnAttributes: true, kSecMatchLimit: kSecMatchLimitOne] as CFDictionary
-        var item: CFTypeRef?
-        return SecItemCopyMatching(query, &item) == errSecSuccess
-    }
-
-    static func write(_ value: String?, for account: String) {
-        SecItemDelete([kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account] as CFDictionary)
-        guard let value else { return }
-        let item = [kSecClass: kSecClassGenericPassword, kSecAttrService: service, kSecAttrAccount: account,
-                    kSecAttrLabel: "Gremlin Google Drive: \(account)", kSecValueData: Data(value.utf8)] as CFDictionary
-        SecItemAdd(item, nil)
     }
 }
