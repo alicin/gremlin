@@ -254,6 +254,10 @@ final class Buds: NSObject, ObservableObject {
         if let device {
             name = device.name
             Log.write("Buds: found \(device.name ?? "Pixel Buds"), \(device.isConnected() ? "connected here" : "not connected here")")
+            // Pausing this Mac when the phone starts presses play/pause, which needs Accessibility.
+            if enabled, !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) {
+                Log.write("Buds: pausing this Mac waits for Accessibility permission")
+            }
         }
     }
 
@@ -343,14 +347,23 @@ final class Buds: NSObject, ObservableObject {
         if playing != was { Log.write("Buds: \(player) on the phone \(playing ? "is playing" : "stopped")") }
         // The Play sent below restarts the player after the buds paused it, and isn't a new start.
         guard playing, !was, enabled, device?.isConnected() == true, macPlaying,
-              Date().timeIntervalSince(handedToPhoneAt) > 5 else { return }
+              Date().timeIntervalSince(handedToPhoneAt) > 10 else { return }
         handedToPhoneAt = Date()
         // The buds pause the phone's player when they refuse it, so it plays again once this Mac is quiet.
         Log.write("Buds: \(player) started on the phone, pausing this Mac")
         Self.pressPlayPause()
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+        resume(player, on: id, tries: 5)
+    }
+
+    /// The buds keep refusing the phone until this Mac's audio stream closes, a second or more after the pause.
+    private func resume(_ player: String, on id: String, tries: Int) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) {
             MainActor.assumeIsolated {
-                _ = self.phones.send("kdeconnect.mpris.request", ["player": player, "action": "Play"], to: id)
+                guard tries > 0, Date().timeIntervalSince(self.handedToPhoneAt) < 8 else { return }
+                if self.phonePlayers[player]?.playing != true {
+                    _ = self.phones.send("kdeconnect.mpris.request", ["player": player, "action": "Play"], to: id)
+                }
+                self.resume(player, on: id, tries: tries - 1)
             }
         }
     }
