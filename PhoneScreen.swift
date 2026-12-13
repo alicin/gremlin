@@ -217,6 +217,18 @@ private struct BudsPanel: View {
                             .disabled({ if case .moving = buds.place { true } else { false } }())
                     }
                 }
+                if case .here = buds.place, let battery = buds.battery {
+                    Row(symbol: "battery.75percent", tint: Palette.mint, title: levels(battery),
+                        detail: battery.case == nil ? "The case reports in only while a bud is in it" : nil)
+                }
+                if case .here = buds.place, let noise = buds.noise {
+                    VStack(alignment: .leading, spacing: 8) {
+                        NoisePicker(modes: buds.noiseModes, current: noise, enabled: buds.noiseSettable) { buds.setNoise($0) }
+                        if !buds.noiseSettable {
+                            Text("Noise control changes with both buds in").font(.system(size: 12)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
                 Row(symbol: "arrow.left.arrow.right", tint: on ? Palette.mint : Palette.slate, title: "Follow the Mac in use",
                     detail: "When audio starts on a Mac, the buds move there") {
                     ToggleSwitch(isOn: on, tint: Palette.accent, label: "Follow the Mac in use") {
@@ -225,6 +237,14 @@ private struct BudsPanel: View {
                 }
             }
         }
+    }
+
+    private func levels(_ battery: (left: BudsStream.Level?, right: BudsStream.Level?, case: BudsStream.Level?)) -> String {
+        func text(_ name: String, _ level: BudsStream.Level?) -> String {
+            guard let level else { return "\(name) –" }
+            return "\(name) \(level.percent)%\(level.charging ? " ⚡︎" : "")"
+        }
+        return [text("L", battery.left), text("R", battery.right), text("Case", battery.case)].joined(separator: "  ·  ")
     }
 
     private var title: String {
@@ -252,6 +272,47 @@ private struct BudsPanel: View {
         case .here: Palette.mint
         case .moving: Palette.gold
         default: Palette.slate
+        }
+    }
+}
+
+private struct NoisePicker: View {
+    let modes: [BudsStream.Noise]
+    let current: BudsStream.Noise
+    let enabled: Bool
+    let choose: (BudsStream.Noise) -> Void
+
+    private static let order: [BudsStream.Noise] = [.cancelling, .adaptive, .transparency, .off]
+
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach(Self.order.filter(modes.contains), id: \.self) { mode in
+                let on = mode == current
+                Button { if !on { choose(mode) } } label: {
+                    Text(Self.name(mode))
+                        .font(.system(size: 12, weight: .semibold))
+                        .fixedSize()
+                        .foregroundStyle(on ? Color.white : Color.primary)
+                        .padding(.horizontal, 8)
+                        .frame(maxWidth: .infinity).frame(height: 26)
+                        .background(Capsule().fill(on ? Palette.accent : Palette.well2))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.55)
+        .animation(Motion.snappy, value: current)
+    }
+
+    static func name(_ mode: BudsStream.Noise) -> String {
+        switch mode {
+        case .cancelling: "ANC"
+        case .adaptive: "Adaptive"
+        case .transparency: "Transparency"
+        case .off: "Off"
         }
     }
 }

@@ -21,6 +21,11 @@ final class Buds: NSObject, ObservableObject {
     @Published private(set) var note: String?
     @Published private(set) var phoneCall = false
     @Published private(set) var bluetoothAllowed = CBManager.authorization == .allowedAlways
+    @Published private(set) var battery: (left: BudsStream.Level?, right: BudsStream.Level?, case: BudsStream.Level?)?
+    @Published private(set) var noise: BudsStream.Noise?
+    @Published private(set) var noiseModes: [BudsStream.Noise] = []
+    /// The buds only switch noise control with both of them in ears.
+    @Published private(set) var noiseSettable = false
 
     private let link: PeerLink
     private let phones: KDEConnect
@@ -40,6 +45,8 @@ final class Buds: NSObject, ObservableObject {
     /// The phone's players by name, with the phone they're on and whether they play.
     private var phonePlayers: [String: (id: String, playing: Bool)] = [:]
     private var handedToPhoneAt = Date.distantPast
+    private let stream = BudsStream()
+    private var streamTriedAt = Date.distantPast
 
     init(link: PeerLink, phones: KDEConnect) {
         self.link = link
@@ -49,6 +56,16 @@ final class Buds: NSObject, ObservableObject {
     var enabled: Bool { defaults.bool(forKey: AppSwitch.budsFollow) }
 
     func start() {
+        stream.onBattery = { [weak self] left, right, inCase in
+            self?.battery = (left, right, inCase)
+        }
+        stream.onNoise = { [weak self] current, offered, settable in
+            if self?.noise != current { Log.write("Buds: noise control is \(current)") }
+            self?.noise = current
+            self?.noiseModes = offered
+            self?.noiseSettable = settable
+        }
+        stream.onClose = { [weak self] in self?.clearStatus() }
         phones.declare(incoming: ["kdeconnect.mpris", "kdeconnect.telephony"], outgoing: ["kdeconnect.mpris.request"])
         phones.on("kdeconnect.mpris") { [weak self] id, body in self?.player(body, from: id) }
         phones.on("kdeconnect.telephony") { [weak self] _, body in self?.telephony(body) }
@@ -196,6 +213,9 @@ final class Buds: NSObject, ObservableObject {
         if quiet { Self.pressPlayPause() }
         DispatchQueue.main.asyncAfter(deadline: .now() + (quiet ? 0.4 : 0)) {
             MainActor.assumeIsolated {
+                // An open channel would hold the link up after the device is told to close it.
+                self.stream.close()
+                self.clearStatus()
                 device.closeConnection()
                 self.waitForDisconnect(device, until: Date().addingTimeInterval(6))
             }
@@ -230,6 +250,29 @@ final class Buds: NSObject, ObservableObject {
         }
         updatePlace(peer: link.paired?.name)
         watchPlayers(here: here)
+        followStream(here: here)
+    }
+
+    func setNoise(_ mode: BudsStream.Noise) {
+        stream.setNoise(mode)
+    }
+
+    /// Battery and noise control come over the buds' Fast Pair channel, which only this Mac's own connection carries.
+    private func followStream(here: Bool) {
+        if here, let device, !stream.isOpen, Date().timeIntervalSince(streamTriedAt) > 30 {
+            streamTriedAt = Date()
+            if !stream.open(device) { Log.write("Buds: no Fast Pair channel on them") }
+        } else if !here, stream.isOpen {
+            stream.close()
+            clearStatus()
+        }
+    }
+
+    private func clearStatus() {
+        battery = nil
+        noise = nil
+        noiseModes = []
+        noiseSettable = false
     }
 
     private func updatePlace(peer: String?) {
