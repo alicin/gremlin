@@ -21,7 +21,9 @@ final class Buds: NSObject, ObservableObject {
     @Published private(set) var note: String?
     @Published private(set) var phoneCall = false
     @Published private(set) var bluetoothAllowed = CBManager.authorization == .allowedAlways
+    /// Kept after the buds leave, with when it was last heard, which the open case keeps fresh.
     @Published private(set) var battery: (left: BudsStream.Level?, right: BudsStream.Level?, case: BudsStream.Level?)?
+    @Published private(set) var batteryAt: Date?
     @Published private(set) var noise: BudsStream.Noise?
     @Published private(set) var noiseModes: [BudsStream.Noise] = []
     /// The buds only switch noise control with both of them in ears.
@@ -52,6 +54,8 @@ final class Buds: NSObject, ObservableObject {
     private var handedToPhoneAt = Date.distantPast
     private let stream = BudsStream()
     private let maestro = Maestro()
+    private let adverts = BudsAdverts()
+    private var listening = false
     private var maestroTriedAt = Date.distantPast
     /// The settings channel knows the case's level, which the Fast Pair one leaves out.
     private var maestroBattery: Maestro.Battery?
@@ -67,11 +71,16 @@ final class Buds: NSObject, ObservableObject {
     func start() {
         stream.onBattery = { [weak self] left, right, inCase in
             guard self?.maestroBattery == nil else { return }
-            self?.battery = (left, right, inCase)
+            self?.updateBattery(left, right, inCase)
+        }
+        adverts.onBattery = { [weak self] left, right, inCase in
+            guard let self else { return }
+            if batteryAt.map({ Date().timeIntervalSince($0) > 60 }) ?? true { Log.write("Buds: battery from their case's broadcast") }
+            updateBattery(left ?? battery?.left, right ?? battery?.right, inCase ?? battery?.case)
         }
         maestro.onBattery = { [weak self] battery in
             self?.maestroBattery = battery
-            self?.battery = (battery.left, battery.right, battery.inCase)
+            self?.updateBattery(battery.left, battery.right, battery.inCase)
         }
         maestro.onSwitch = { [weak self] which, on in self?.switches[which] = on }
         maestro.onEQ = { [weak self] bands in self?.eq = bands }
@@ -310,6 +319,13 @@ final class Buds: NSObject, ObservableObject {
             stream.close()
             clearStatus()
         }
+        if !here, device != nil, !listening {
+            listening = true
+            adverts.start()
+        } else if here, listening {
+            listening = false
+            adverts.stop()
+        }
         if here, let device, !maestro.isOpen, Date().timeIntervalSince(maestroTriedAt) > 30 {
             maestroTriedAt = Date()
             if !maestro.open(device) { Log.write("Buds: no settings channel on them") }
@@ -328,8 +344,12 @@ final class Buds: NSObject, ObservableObject {
         maestroBattery = nil
     }
 
+    private func updateBattery(_ left: BudsStream.Level?, _ right: BudsStream.Level?, _ inCase: BudsStream.Level?) {
+        battery = (left, right, inCase)
+        batteryAt = Date()
+    }
+
     private func clearStatus() {
-        battery = nil
         noise = nil
         noiseModes = []
         noiseSettable = false

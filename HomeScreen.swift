@@ -20,7 +20,7 @@ struct HomeScreen: View {
     static func height(_ model: MenuModel) -> CGFloat {
         let banners = CGFloat(banners(model).count)
         let rows = CGFloat((tiles(model).count + 1) / 2)
-        let buds = HomeBudsTile.height(HomeBudsTile.shape(name: model.buds.name, place: model.buds.place, ready: model.buds.settingsReady))
+        let buds = HomeBudsTile.height(HomeBudsTile.shape(name: model.buds.name, place: model.buds.place, ready: model.buds.settingsReady, battery: model.buds.battery != nil))
         return inset * 2 + header + gap + banners * (banner + gap) + record + gap + awake + gap + (buds > 0 ? buds + gap : 0)
             + tools + gap + rows * (tile + gap) + tile
     }
@@ -61,7 +61,7 @@ struct HomeScreen: View {
                 }
             }
             .frame(height: Self.awake)
-            let buds = HomeBudsTile.height(HomeBudsTile.shape(name: model.buds.name, place: model.buds.place, ready: model.buds.settingsReady))
+            let buds = HomeBudsTile.height(HomeBudsTile.shape(name: model.buds.name, place: model.buds.place, ready: model.buds.settingsReady, battery: model.buds.battery != nil))
             if buds > 0 {
                 HomeBudsTile(buds: model.buds).frame(height: buds)
             }

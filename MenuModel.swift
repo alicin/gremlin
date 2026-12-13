@@ -151,8 +151,8 @@ final class MenuModel: ObservableObject {
         self.files = files
         self.buds = buds
         // Home's height depends on how much the buds' tile shows.
-        budsShape = Publishers.CombineLatest3(buds.$name, buds.$place, buds.$settingsReady)
-            .map { HomeBudsTile.shape(name: $0, place: $1, ready: $2) }
+        budsShape = Publishers.CombineLatest4(buds.$name, buds.$place, buds.$settingsReady, buds.$battery.map { $0 != nil })
+            .map { HomeBudsTile.shape(name: $0, place: $1, ready: $2, battery: $3) }
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] _ in self?.objectWillChange.send() }
