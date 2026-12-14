@@ -24,6 +24,7 @@ final class Maestro: NSObject, IOBluetoothRFCOMMChannelDelegate {
     var onSwitch: (Switch, Bool) -> Void = { _, _ in }
     var onEQ: ([Double]) -> Void = { _ in }
     var onBalance: (Int) -> Void = { _ in }
+    var onNoise: (BudsStream.Noise) -> Void = { _ in }
     var onHold: (_ left: HoldAction?, _ right: HoldAction?) -> Void = { _, _ in }
     var onReady: () -> Void = {}
     var onClose: () -> Void = {}
@@ -36,7 +37,8 @@ final class Maestro: NSObject, IOBluetoothRFCOMMChannelDelegate {
     private static let readSetting = hash("ReadSetting")
     private static let writeSetting = hash("WriteSetting")
     private static let settingsChanges = hash("SubscribeToSettingsChanges")
-    private static let eq = 16, balance = 17, hold = 7
+    private static let eq = 16, balance = 17, hold = 7, noise = 13
+    private static let noiseValues: [BudsStream.Noise: UInt64] = [.off: 1, .cancelling: 2, .transparency: 3, .adaptive: 4]
 
     private var channel: IOBluetoothRFCOMMChannel?
     private var buffer: [UInt8] = []
@@ -80,6 +82,10 @@ final class Maestro: NSObject, IOBluetoothRFCOMMChannelDelegate {
     }
 
     /// -100 is all left, 100 all right.
+    func setNoise(_ mode: BudsStream.Noise) {
+        if let value = Self.noiseValues[mode] { write(PB.varint(Self.noise, value)) }
+    }
+
     func setBalance(_ value: Int) {
         let n = max(-100, min(100, value))
         write(PB.varint(Self.balance, UInt64(n > 0 ? (n - 1) << 1 | 1 : -n << 1)))
@@ -126,7 +132,7 @@ final class Maestro: NSObject, IOBluetoothRFCOMMChannelDelegate {
         Log.write("Buds: settings channel open")
         call(Self.runtimeInfo, [])
         call(Self.settingsChanges, [])
-        reads = Switch.allCases.map(\.rawValue) + [Self.eq, Self.balance, Self.hold]
+        reads = [Self.noise] + Switch.allCases.map(\.rawValue) + [Self.eq, Self.balance, Self.hold]
         readNext()
         onReady()
     }
@@ -180,6 +186,8 @@ final class Maestro: NSObject, IOBluetoothRFCOMMChannelDelegate {
         guard let value = PB.decode(payload)[4]?.data, let (id, field) = PB.decode(value).first else { return }
         if let which = Switch(rawValue: id), let number = field.number { return onSwitch(which, number != 0) }
         switch id {
+        case Self.noise:
+            if let raw = field.number, let mode = Self.noiseValues.first(where: { $0.value == raw })?.key { onNoise(mode) }
         case Self.eq:
             let bands = PB.decode(field.data ?? [])
             onEQ((1...5).map { Double(Float(bitPattern: UInt32(bands[$0]?.number ?? 0))) })

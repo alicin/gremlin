@@ -45,10 +45,9 @@ struct HomeBudsTile: View {
                 .frame(height: 30)
             }
             if full {
-                if let noise = buds.noise {
-                    NoiseModes(modes: buds.noiseModes, current: noise, enabled: buds.noiseSettable) { buds.setNoise($0) }
-                        .frame(height: 64)
-                }
+                NoiseModes(modes: buds.noiseModes.isEmpty ? BudsStream.Noise.allCases : buds.noiseModes, current: buds.noise,
+                           enabled: buds.noise != nil && buds.noiseSettable) { buds.setNoise($0) }
+                    .frame(height: 64)
                 HStack(spacing: 8) {
                     PillToggle(symbol: "person.wave.2.fill", title: "Conversation", on: buds.switches[.conversationDetection]) {
                         buds.set(.conversationDetection, $0)
@@ -168,7 +167,7 @@ struct BudsBatteryGlyph: View {
 /// The modes as Control Center style buttons: an icon that fills with color for the mode in use, and its name.
 struct NoiseModes: View {
     let modes: [BudsStream.Noise]
-    let current: BudsStream.Noise
+    let current: BudsStream.Noise?
     let enabled: Bool
     let choose: (BudsStream.Noise) -> Void
 

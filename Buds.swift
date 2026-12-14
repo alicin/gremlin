@@ -82,6 +82,15 @@ final class Buds: NSObject, ObservableObject {
         maestro.onHold = { [weak self] left, right in
             if let left, let right { self?.hold = (left, right) }
         }
+        maestro.onNoise = { [weak self] mode in
+            guard let self else { return }
+            if noise != mode { Log.write("Buds: noise control is \(mode)") }
+            noise = mode
+            if noiseModes.isEmpty {
+                noiseModes = BudsStream.Noise.allCases
+                noiseSettable = true
+            }
+        }
         maestro.onReady = { [weak self] in self?.settingsReady = true }
         maestro.onClose = { [weak self] in self?.clearSettings() }
         stream.onNoise = { [weak self] current, offered, settable in
@@ -280,8 +289,9 @@ final class Buds: NSObject, ObservableObject {
         followStream(here: here)
     }
 
+    /// The settings channel takes it even when the Fast Pair one hasn't said which modes these buds offer.
     func setNoise(_ mode: BudsStream.Noise) {
-        stream.setNoise(mode)
+        if maestro.isReady { maestro.setNoise(mode) } else { stream.setNoise(mode) }
     }
 
     func set(_ which: Maestro.Switch, _ on: Bool) {
