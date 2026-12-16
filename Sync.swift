@@ -239,6 +239,7 @@ final class Sync: ObservableObject {
     private var applying = false
     private var refreshing = false
     private var conflictsCheckedAt = Date.distantPast
+    private var configDate: Date?
     private var conflicts: [String: [URL]] = [:]
 
     init(folder: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Gremlin")) {
@@ -282,6 +283,7 @@ final class Sync: ObservableObject {
 
     /// Reads sync.json again and sets Syncthing up to match it.
     func load() {
+        configDate = Self.modified()
         switch SyncConfig.load() {
         case nil:
             config = nil
@@ -299,7 +301,12 @@ final class Sync: ObservableObject {
         }
     }
 
+    private static func modified() -> Date? {
+        (try? FileManager.default.attributesOfItem(atPath: SyncConfig.url.resolvingSymlinksInPath().path))?[.modificationDate] as? Date
+    }
+
     func refresh() {
+        if Self.modified() != configDate { load() }
         guard let config, phase != .installing, !refreshing else { return }
         refreshing = true
         let me = thisMac
