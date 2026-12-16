@@ -310,6 +310,7 @@ final class ShelfState: ObservableObject {
             if vpn.tailscaleTunnel != nil { parts.append(vpn.tailscaleOn ? "Tailscale on" : "Tailscale off") }
             if !vpn.others.isEmpty { parts.append(others.count == 1 ? others[0].name : "\(others.count) of \(vpn.others.count) on") }
             return parts.isEmpty ? "No VPNs" : parts.joined(separator: " · ")
+        case .sync: return SyncText.headline(model.macSync)
         case .settings: return model.login ? "Opens at login" : "Version \(Self.version)"
         }
     }
@@ -321,6 +322,7 @@ final class ShelfState: ObservableObject {
         case .ipad: model.ipad?.state == .connected
         case .phone: !model.phones.pairedOnline.isEmpty
         case .vpn: model.vpn.others.contains { $0.state == .on }
+        case .sync: !model.macSync.peersOnline.isEmpty && !model.macSync.paused
         default: false
         }
     }
@@ -1232,6 +1234,7 @@ private struct ShelfLiveStatus: View {
     @ObservedObject var s: ShelfState
     @ObservedObject var scrolling: ScrollDirection
     @ObservedObject var vpn: VPN
+    @ObservedObject var sync: Sync
     @ObservedObject var cables: Cables
     let module: Module
 
@@ -1239,6 +1242,7 @@ private struct ShelfLiveStatus: View {
         self.s = s
         scrolling = s.model.scrolling
         vpn = s.model.vpn
+        sync = s.model.macSync
         cables = s.model.cables
         self.module = module
     }

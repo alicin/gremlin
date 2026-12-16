@@ -3,7 +3,7 @@ import SwiftUI
 // Everything Gremlin does, as Home and the shelf list it. A new utility is a new case here, plus its card on
 // Home, its page in the popover and its card on the shelf.
 enum Module: String, CaseIterable, Identifiable {
-    case meetings, tools, keepAwake, displays, restart, fixes, ipad, universalControl, phone, scrolling, cables, links, drives, vpn, settings
+    case meetings, tools, keepAwake, displays, restart, fixes, ipad, universalControl, phone, scrolling, cables, links, drives, sync, vpn, settings
 
     enum Group: String, CaseIterable {
         case capture = "Capture"
@@ -29,6 +29,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .cables: "Cables"
         case .links: "Links"
         case .drives: "Drives"
+        case .sync: "Sync"
         case .vpn: "VPN"
         case .settings: "Settings"
         }
@@ -49,6 +50,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .cables: "cable.connector"
         case .links: "link"
         case .drives: "externaldrive.fill.badge.wifi"
+        case .sync: "arrow.triangle.2.circlepath"
         case .vpn: "lock.shield.fill"
         case .settings: "gearshape.fill"
         }
@@ -69,6 +71,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .cables: Palette.emerald
         case .links: Palette.pink
         case .drives: Palette.lime
+        case .sync: Palette.plum
         case .vpn: Palette.ocean
         case .settings: Palette.slate
         }
@@ -89,6 +92,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .cables: Ink.emerald
         case .links: Ink.pink
         case .drives: Ink.lime
+        case .sync: Ink.plum
         case .vpn: Ink.ocean
         case .restart, .settings: .secondary
         }
@@ -99,7 +103,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .meetings, .tools: .capture
         case .keepAwake, .displays, .restart, .fixes, .settings: .mac
         case .ipad, .universalControl, .phone, .scrolling, .cables: .devices
-        case .links, .drives, .vpn: .network
+        case .links, .drives, .sync, .vpn: .network
         }
     }
 
@@ -118,6 +122,7 @@ enum Module: String, CaseIterable, Identifiable {
         case .cables: "What each cable, charger and port can do"
         case .links: "Send every link to the right browser"
         case .drives: "Mount SSH servers in Finder"
+        case .sync: "Keep folders and repos the same on your Macs"
         case .vpn: "Tailscale and WireGuard, without their menu bar icons"
         case .settings: "Login, transcripts and shortcuts"
         }

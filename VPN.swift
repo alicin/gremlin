@@ -72,12 +72,15 @@ struct TailscaleState: Equatable {
 }
 
 enum Command {
-    static func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 12) async -> (ok: Bool, output: String) {
+    static func run(_ path: String, _ arguments: [String], timeout: TimeInterval = 12, environment: [String: String]? = nil,
+                    directory: URL? = nil) async -> (ok: Bool, output: String) {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 let process = Process()
                 process.executableURL = URL(fileURLWithPath: path)
                 process.arguments = arguments
+                if let environment { process.environment = ProcessInfo.processInfo.environment.merging(environment) { $1 } }
+                process.currentDirectoryURL = directory
                 let pipe = Pipe()
                 process.standardOutput = pipe
                 process.standardError = pipe

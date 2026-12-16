@@ -30,9 +30,9 @@ struct HomeScreen: View {
         model.banners.filter { $0.kind != .working }
     }
 
-    /// The two-to-a-row tiles, in order. Sidecar isn't on every Mac.
+    /// The two-to-a-row tiles, in order. Sidecar isn't on every Mac, and Sync only shows once it's set up.
     private static func tiles(_ model: MenuModel) -> [Module] {
-        [.cables, .meetings, .fixes] + (model.ipad == nil ? [] : [.ipad]) + [.phone, .drives, .displays, .scrolling, .links]
+        [.cables, .meetings, .fixes] + (model.ipad == nil ? [] : [.ipad]) + [.phone, .drives, .displays, .scrolling, .links] + (model.macSync.configured ? [.sync] : [])
     }
 
     var body: some View {
@@ -89,6 +89,7 @@ struct HomeScreen: View {
         case .drives: HomeDrivesTile()
         case .displays: HomeDisplaysTile()
         case .scrolling: HomeScrollingTile()
+        case .sync: HomeSyncTile()
         default: HomeLinksTile()
         }
     }

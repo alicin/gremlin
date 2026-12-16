@@ -133,18 +133,20 @@ final class MenuModel: ObservableObject {
     let displays: Displays
     let scrolling: ScrollDirection
     let vpn: VPN
+    let macSync: Sync
     let cables: Cables
     let phones: KDEConnect
     let clipboard: PhoneClipboard
     let files: PhoneFiles
     let buds: Buds
 
-    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, cables: Cables, phones: KDEConnect, clipboard: PhoneClipboard, files: PhoneFiles, buds: Buds) {
+    init(links: Links, drives: Drives, displays: Displays, scrolling: ScrollDirection, vpn: VPN, macSync: Sync, cables: Cables, phones: KDEConnect, clipboard: PhoneClipboard, files: PhoneFiles, buds: Buds) {
         self.links = links
         self.drives = drives
         self.displays = displays
         self.scrolling = scrolling
         self.vpn = vpn
+        self.macSync = macSync
         self.cables = cables
         self.phones = phones
         self.clipboard = clipboard

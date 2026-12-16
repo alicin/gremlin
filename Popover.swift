@@ -264,6 +264,7 @@ struct PopoverRoot: View {
             .environmentObject(model.displays)
             .environmentObject(model.scrolling)
             .environmentObject(model.vpn)
+            .environmentObject(model.macSync)
             .environmentObject(model.cables)
     }
 }
@@ -324,6 +325,7 @@ private struct ScreenHost: View {
         case .links: LinksScreen()
         case .drives: DrivesScreen()
         case .vpn: VPNScreen()
+        case .sync: SyncScreen()
         case .settings: SettingsScreen()
         }
     }

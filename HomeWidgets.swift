@@ -623,6 +623,23 @@ struct HomeVPNTile: View {
     }
 }
 
+// MARK: - Sync
+
+struct HomeSyncTile: View {
+    @EnvironmentObject private var sync: Sync
+
+    var body: some View {
+        let live = !sync.peersOnline.isEmpty && !sync.paused && sync.snapshot.running
+        HomeTile(module: .sync, value: SyncText.headline(sync), live: live, warn: sync.trouble, help: sync.problem?.text ?? "") {
+            TileButton(module: .sync, on: live, warn: sync.trouble, busy: sync.pulling, label: "Pull every repo now") {
+                if !sync.pulling { sync.pullNow() }
+            }
+        } trail: {
+            EmptyView()
+        }
+    }
+}
+
 // MARK: - Universal Control
 
 struct HomeUniversalControlTile: View {

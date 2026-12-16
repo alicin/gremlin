@@ -8,7 +8,7 @@
   <b>A little Mac app behind a paw in the menu bar that fixes the everyday kinks of macOS.</b><br>
   It records meetings with a transcript, grabs text and colors off the screen, sends every link to the right browser,<br>
   mounts your servers in Finder, puts your displays back, gives each mouse its own scroll direction,<br>
-  switches Tailscale and WireGuard, and unsticks the Dock, Finder, Notification Center and Universal Control.
+  switches Tailscale and WireGuard, keeps your Macs in step, and unsticks the Dock, Finder, Notification Center and Universal Control.
 </p>
 
 <p align="center">
@@ -29,6 +29,7 @@
   <a href="#links">Links</a> ·
   <a href="#drives">Drives</a> ·
   <a href="#vpn">VPN</a> ·
+  <a href="#sync">Sync</a> ·
   <a href="#displays">Displays</a> ·
   <a href="#restart">Restart</a> ·
   <a href="#the-shelf">Shelf</a> ·
@@ -373,6 +374,33 @@ Switch Tailscale and your WireGuard tunnels on and off from Gremlin, so their ow
 Home has a VPN tile and the shelf a VPN card, both with the switches.
 
 Neither app has to be running. Keep both installed, though: WireGuard's tunnels and Tailscale's system extension come with them. Quitting Tailscale's app turns Tailscale off, and nothing turns it back on at login without the app, so Gremlin remembers whether you last turned Tailscale on or off with its switch and puts it back that way when it starts. To keep the apps but lose their icons, hide them under **Menu Bar** in System Settings; **Menu Bar Settings** on the VPN page takes you there.
+
+## Sync
+
+Keep your Macs in step: Syncthing for folders that should only ever go Mac to Mac, and a fast-forward of your git repos so what you push on one Mac is waiting on the other.
+
+- **Folders.** Gremlin sets up Syncthing from Homebrew as a login service and points it at the folders you list. It only ever talks to your own Macs: discovery, relays, NAT traversal, usage and crash reports are all off, and a Mac may connect only from the networks you allow. The page shows each Mac, whether it's connected and how, and each folder with what's left to sync, files that won't, and conflict copies (`*.sync-conflict-*`) to look at in Finder. A switch pauses syncing with a Mac, and **Syncthing** opens its own page.
+- **Repos.** Every 15 minutes, after the Mac wakes and when you press **Pull Now**, Gremlin runs `git pull --ff-only` in each repo you list that has an upstream. It never merges, commits or pushes. A repo whose branch has diverged, that's mid-merge or mid-rebase, or whose uncommitted edits touch an incoming file is held back and listed until it's sorted, and the page keeps what came in lately.
+
+It's all in `~/.config/gremlin/sync.json`, the same file on every Mac, and each Mac finds itself in it by its local host name:
+
+```json
+{
+  "devices": {
+    "studio": { "id": "SYNCTHING-ID", "addresses": ["tcp://studio.local:22000"] },
+    "laptop": { "id": "SYNCTHING-ID", "addresses": ["tcp://laptop.local:22000"] }
+  },
+  "allowedNetworks": ["192.168.1.0/24"],
+  "folders": [
+    { "id": "notes", "path": "~/Notes", "ignore": ["(?d).DS_Store"], "keepDays": 30 }
+  ],
+  "pull": { "repos": ["~/src/*"], "everyMinutes": 15 }
+}
+```
+
+A folder can also take `needs`, a path that must exist before it's set up, `mode` for its permissions, `maxConflicts`, and `watch: false` with `rescanSeconds` to poll it instead of watching. `keepDays` keeps replaced and deleted files in the folder's `.stversions`. Gremlin applies the file when it starts, leaving Syncthing alone where it already matches, and drops any Syncthing folder the file doesn't list, leaving its files in place. A Mac's Syncthing ID is on the page, to copy into the file.
+
+Home has a Sync tile once the file is there, with the pull button on it, and the shelf a Sync card.
 
 ## Displays
 

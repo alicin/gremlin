@@ -36,6 +36,7 @@ private struct ShelfModuleCard: View {
     @ObservedObject var displays: Displays
     @ObservedObject var scrolling: ScrollDirection
     @ObservedObject var vpn: VPN
+    @ObservedObject var sync: Sync
     @ObservedObject var cables: Cables
     @ObservedObject var recordings: Recordings
     let module: Module
@@ -49,6 +50,7 @@ private struct ShelfModuleCard: View {
         displays = s.model.displays
         scrolling = s.model.scrolling
         vpn = s.model.vpn
+        sync = s.model.macSync
         cables = s.model.cables
         recordings = s.recordings
         self.module = module
@@ -100,6 +102,9 @@ private struct ShelfModuleCard: View {
         case .vpn:
             let wireguard = vpn.others.count
             return wireguard == 0 ? "Hide their icons in Menu Bar settings" : "\(wireguard) \(wireguard == 1 ? "tunnel" : "tunnels") in System Settings"
+        case .sync:
+            guard sync.configured else { return "Set up in ~/.config/gremlin" }
+            return sync.pulling ? "Pulling…" : "Repos pulled \(SyncText.ago(sync.lastPull))"
         case .settings: return "Gremlin \(ShelfState.version)"
         }
     }
@@ -125,6 +130,7 @@ private struct ShelfModuleBody: View {
         case .scrolling: ShelfScrollingBody(scrolling: s.model.scrolling)
         case .cables: ShelfCablesBody(cables: s.model.cables)
         case .vpn: ShelfVPNBody(vpn: s.model.vpn)
+        case .sync: ShelfSyncBody(s: s, sync: s.model.macSync)
         case .settings: ShelfSettingsBody(s: s, model: s.model)
         }
     }
@@ -150,6 +156,7 @@ private struct ShelfPeek: View {
         case .scrolling: ["A direction for each mouse and trackpad", "Natural trackpad, standard mouse", "Lights up the device you're scrolling"]
         case .cables: ["Charging speed, and what limits it", "Each cable's chip: watts, speed, length", "Every link, display and device"]
         case .vpn: ["Tailscale on and off, and its exit node", "Every WireGuard tunnel", "Copy any device's tailnet address"]
+        case .sync: ["Syncthing, only ever Mac to Mac", "Fast-forwards every repo you push", "Never merges, commits or pushes"]
         case .settings: ["Open at login", "Transcript language", "Every shortcut in one place"]
         }
     }
@@ -1396,6 +1403,67 @@ private enum ShelfVPN {
     }
 }
 
+// MARK: - Sync card
+
+private struct ShelfSyncBody: View {
+    @ObservedObject var s: ShelfState
+    @ObservedObject var sync: Sync
+
+    var body: some View {
+        VStack(spacing: 10) {
+            if !sync.configured {
+                ShelfNote(text: "Keep folders and git repos the same on your Macs, once sync.json is in ~/.config/gremlin.")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            ForEach(sync.snapshot.peers.prefix(2)) { peer in
+                ShelfSyncRow(symbol: "laptopcomputer", title: peer.name, detail: SyncText.peer(peer), on: peer.connected && !peer.paused) {
+                    ToggleSwitch(isOn: !peer.paused, tint: Palette.plum, small: true, label: "Sync with \(peer.name)") { sync.setPaused(!peer.paused) }
+                }
+            }
+            if sync.configured {
+                let folders = sync.snapshot.folders.filter { $0.skipped == nil }
+                let trouble = folders.filter { $0.errors > 0 || !$0.conflicts.isEmpty }.count
+                ShelfSyncRow(symbol: "folder.fill", title: "\(folders.count) \(folders.count == 1 ? "folder" : "folders")",
+                             detail: trouble > 0 ? "\(trouble) need a look" : sync.syncingFiles ? "Syncing…" : "Up to date", on: trouble == 0) { EmptyView() }
+                ShelfSyncRow(symbol: "arrow.down.circle.fill", title: "\(sync.repoCount) repos",
+                             detail: sync.held.isEmpty ? "Pulled \(SyncText.ago(sync.lastPull))" : "\(sync.held.count) held back", on: sync.held.isEmpty) {
+                    if sync.pulling {
+                        ShelfSpinner(tint: ShelfMetrics.deep(Palette.plum), size: 14, line: 2)
+                    } else {
+                        Button("Pull") { sync.pullNow() }.buttonStyle(ShelfPill(kind: .soft, height: 24))
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 13)
+        .padding(.top, 13)
+    }
+}
+
+private struct ShelfSyncRow<Trailing: View>: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    let on: Bool
+    @ViewBuilder var trailing: Trailing
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(on ? AnyShapeStyle(ShelfMetrics.deep(Palette.plum)) : AnyShapeStyle(Ink.amber))
+                .frame(width: 30, height: 30)
+                .background(ShelfMetrics.paperTint, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title).font(.system(size: 12.5, weight: .semibold)).lineLimit(1)
+                Text(detail).font(.system(size: 10.5)).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 2)
+            trailing
+        }
+    }
+}
+
 // MARK: - Settings card
 
 private struct ShelfSettingsBody: View {
@@ -2069,6 +2137,7 @@ struct ShelfModulePage: View {
             case .scrolling: ShelfScrollingPage(s: s, scrolling: s.model.scrolling)
             case .cables: ShelfCablesPage(s: s, cables: s.model.cables)
             case .vpn: ShelfVPNPage(s: s, vpn: s.model.vpn)
+            case .sync: ShelfSyncPage(s: s, sync: s.model.macSync)
             case .settings, .meetings: ShelfSettingsPage(s: s, model: s.model)
             }
         }
@@ -2848,6 +2917,44 @@ private struct ShelfCablesPage: View {
                 }
                 .padding(13)
             }
+        }
+    }
+}
+
+private struct ShelfSyncPage: View {
+    @ObservedObject var s: ShelfState
+    @ObservedObject var sync: Sync
+
+    var body: some View {
+        let folders = sync.snapshot.folders.filter { $0.skipped == nil }
+        ForEach(Array(folders.enumerated()), id: \.element.id) { index, folder in
+            let warn = folder.errors > 0 || !folder.conflicts.isEmpty
+            ShelfSub(s, folder.id, folder.id, status: SyncText.folder(folder), symbol: warn ? "exclamationmark.triangle.fill" : "folder.fill",
+                     tint: warn ? Palette.warn : Palette.plum, index: index, footer: (folder.url.path as NSString).abbreviatingWithTildeInPath) {
+                VStack(alignment: .leading, spacing: 8) {
+                    ShelfNote(text: SyncText.folder(folder), size: 12)
+                    Spacer(minLength: 0)
+                    HStack(spacing: 8) {
+                        if !folder.conflicts.isEmpty {
+                            Button("\(folder.conflicts.count) conflicts") {
+                                s.close()
+                                NSWorkspace.shared.activateFileViewerSelecting(folder.conflicts)
+                            }
+                            .buttonStyle(ShelfPill(kind: .tint(Palette.warn)))
+                        }
+                        Button("Show in Finder") {
+                            s.close()
+                            NSWorkspace.shared.activateFileViewerSelecting([folder.url])
+                        }
+                        .buttonStyle(ShelfPill(kind: .soft))
+                    }
+                }
+                .padding(13)
+            }
+        }
+        ShelfGhostCard(title: sync.pulling ? "Pulling…" : "Pull every repo", detail: sync.held.isEmpty ? "Fast-forwards \(sync.repoCount) repos now." : sync.held.map(\.name).joined(separator: ", ") + " held back.",
+                       symbol: "arrow.down.circle", index: folders.count) {
+            if !sync.pulling { sync.pullNow() }
         }
     }
 }

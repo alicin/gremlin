@@ -38,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let displays = Displays()
     private let scrolling = ScrollDirection()
     private let vpn = VPN()
+    private let sync = Sync()
     private let cables = Cables()
     private let phones = KDEConnect()
     private lazy var phoneClipboard = PhoneClipboard(phones: phones)
@@ -47,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private lazy var pawDrop = PawDrop { [weak self] urls in self?.phoneFiles.send(urls, near: self?.statusItem.button) }
     private lazy var cableToast = CableToast(cables: cables)
     private var cablesQuietUntil = Date.distantPast
-    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles, buds: buds)
+    private lazy var model = MenuModel(links: links, drives: drives, displays: displays, scrolling: scrolling, vpn: vpn, macSync: sync, cables: cables, phones: phones, clipboard: phoneClipboard, files: phoneFiles, buds: buds)
     private let recordings = Recordings()
     private lazy var popover = GremlinPopover(model: model, recordings: recordings) { [weak self] in self?.statusItem.button }
     private lazy var shelf = Shelf(model: model, recordings: recordings)
@@ -130,6 +131,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         displays.start()
         scrolling.start()
         vpn.start()
+        sync.start()
         cables.start()
         phoneClipboard.start()
         phoneFiles.start()
@@ -147,6 +149,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.displays.refresh()
             self?.scrolling.refresh()
             self?.vpn.refresh()
+            self?.sync.refresh()
             self?.cables.refresh()
             self?.phones.refresh()
             self?.recordings.refresh()
@@ -228,6 +231,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         keepAwake.stop()
         scrolling.stop()
         vpn.stop()
+        sync.stop()
         cables.stop()
     }
 
