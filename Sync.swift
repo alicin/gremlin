@@ -370,14 +370,14 @@ final class Sync: ObservableObject {
         let peers = snapshot.peers
         for index in snapshot.peers.indices { snapshot.peers[index].paused = paused }
         Task {
-            for peer in peers { try? await Syncthing.call("PATCH", "config/devices/\(peer.id)", ["paused": paused]) }
+            for peer in peers { _ = try? await Syncthing.call("PATCH", "config/devices/\(peer.id)", ["paused": paused]) }
             refresh()
         }
     }
 
     func rescan() {
         Task {
-            try? await Syncthing.call("POST", "db/scan")
+            _ = try? await Syncthing.call("POST", "db/scan")
             conflictsCheckedAt = .distantPast
             refresh()
         }
